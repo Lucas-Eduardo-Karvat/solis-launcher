@@ -13,11 +13,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,22 +53,20 @@ import androidx.compose.ui.unit.sp
 import com.lucas.solis.core.ui.LocalSolisPalette
 
 /**
- * Leading symbol on the alphabet rail representing the Favorites home view.
+ * Leading symbol on the alphabet rail representing the Favorites section at the top of the list.
  */
 const val FAVORITES_STAR: Char = '★'
 
 /**
- * Generous full-height edge touch strip width for the alphabet rail, shared with
+ * Invisible full-height edge touch strip width for the alphabet rail, shared with
  * LauncherScreen so pull-down-to-search excludes the exact alphabet touch zone.
  */
 val ALPHABET_TOUCH_WIDTH = 80.dp
 
-private val VISUAL_PILL_WIDTH = 46.dp
-
 /**
  * Maps a vertical touch coordinate [y] inside the full-height rail container onto the
- * exact symbol in [letters], clamping touches above the first slot to the first symbol
- * (★) and touches below the last slot to the last symbol.
+ * exact symbol in [letters], clamping touches above the slim capsule to the first symbol
+ * (★) and touches below it to the last symbol.
  */
 internal fun mapTouchYToAlphabetSymbol(
     y: Float,
@@ -84,12 +82,11 @@ internal fun mapTouchYToAlphabetSymbol(
 }
 
 /**
- * Wide, full-vertical ★ + A-Z quick-index rail supporting instant zero-slop touch and drag
- * scrubbing across the entire usable screen height.
+ * Slim, vertically centered ★ + A-Z quick-index rail backed by a wide, full-height
+ * invisible edge touch zone (80dp × fillMaxHeight) for effortless zero-slop activation.
  *
- * When [alwaysVisible] is false (default), the 80dp × fillMaxHeight edge touch strip stays
- * mounted invisibly and smoothly slides & fades in the instant the user touches anywhere
- * along the side edge.
+ * When [alwaysVisible] is false (default), the edge touch strip stays mounted invisibly and
+ * smoothly fades & slides in the instant the user touches or drags along the side edge.
  */
 @Composable
 fun AlphabetRail(
@@ -97,7 +94,7 @@ fun AlphabetRail(
     activeLetter: Char?,
     alwaysVisible: Boolean,
     isRightSide: Boolean,
-    onLetterSelected: (symbol: Char, touchYInRailPx: Float) -> Unit,
+    onLetterSelected: (Char) -> Unit,
     onInteractionEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -117,10 +114,10 @@ fun AlphabetRail(
     val isVisible = alwaysVisible || isInteracting || activeLetter != null
     val railAlpha by animateFloatAsState(
         targetValue = if (isVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = if (isVisible) 130 else 260),
+        animationSpec = tween(durationMillis = if (isVisible) 140 else 260),
         label = "alphabetRailAlpha",
     )
-    val hiddenSlidePx = with(density) { (if (isRightSide) 18.dp else -18.dp).toPx() }
+    val hiddenSlidePx = with(density) { (if (isRightSide) 14.dp else -14.dp).toPx() }
     val railTranslationX by animateFloatAsState(
         targetValue = if (isVisible) 0f else hiddenSlidePx,
         animationSpec = spring(
@@ -130,8 +127,7 @@ fun AlphabetRail(
         label = "alphabetRailSlideX",
     )
 
-    val verticalMargin = 12.dp
-    val pillVerticalPadding = 12.dp
+    val pillVerticalPadding = 10.dp
     val pillVerticalPaddingPx = with(density) { pillVerticalPadding.toPx() }
 
     fun letterForY(y: Float): Char {
@@ -145,10 +141,10 @@ fun AlphabetRail(
         )
     }
 
-    val capsuleShape = RoundedCornerShape(23.dp)
+    val capsuleShape = RoundedCornerShape(18.dp)
 
-    // Full-height, generous 80dp edge touch zone remains mounted even when hidden
-    BoxWithConstraints(
+    // Wide, full-height invisible edge touch zone remains mounted even when hidden
+    Box(
         modifier = modifier
             .width(ALPHABET_TOUCH_WIDTH)
             .fillMaxHeight()
@@ -159,7 +155,7 @@ fun AlphabetRail(
                     isInteracting = true
                     var lastSelected = letterForY(down.position.y)
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    latestOnLetterSelected(lastSelected, down.position.y)
+                    latestOnLetterSelected(lastSelected)
 
                     while (true) {
                         val event = awaitPointerEvent()
@@ -173,9 +169,9 @@ fun AlphabetRail(
                         val ch = letterForY(activeChange.position.y)
                         if (ch != lastSelected && ch != latestActiveLetter) {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            lastSelected = ch
+                            latestOnLetterSelected(ch)
                         }
-                        lastSelected = ch
-                        latestOnLetterSelected(ch, activeChange.position.y)
                     }
 
                     isInteracting = false
@@ -184,15 +180,11 @@ fun AlphabetRail(
             },
         contentAlignment = if (isRightSide) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        val availablePillHeight = (maxHeight - verticalMargin * 2).coerceAtLeast(180.dp)
-        val availableItemsHeight = (availablePillHeight - pillVerticalPadding * 2).coerceAtLeast(120.dp)
-        val slotHeight = (availableItemsHeight / letters.size).coerceIn(18.dp, 52.dp)
-
         Column(
             modifier = Modifier
                 .padding(
-                    end = if (isRightSide) 8.dp else 0.dp,
-                    start = if (isRightSide) 0.dp else 8.dp,
+                    end = if (isRightSide) 6.dp else 0.dp,
+                    start = if (isRightSide) 0.dp else 6.dp,
                 )
                 .onGloballyPositioned { coords ->
                     pillTopPx = coords.positionInParent().y
@@ -202,78 +194,66 @@ fun AlphabetRail(
                     alpha = railAlpha
                     translationX = railTranslationX
                 }
-                .width(VISUAL_PILL_WIDTH)
                 .clip(capsuleShape)
-                .background(palette.surface.copy(alpha = 0.64f))
-                .border(0.9.dp, palette.borderColor.copy(alpha = 0.52f), capsuleShape)
-                .padding(vertical = pillVerticalPadding),
+                .background(palette.surface.copy(alpha = 0.56f))
+                .border(0.75.dp, palette.borderColor.copy(alpha = 0.45f), capsuleShape)
+                .padding(horizontal = 6.dp, vertical = pillVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             letters.forEach { letter ->
                 val isActive = letter == activeLetter
                 val itemScale by animateFloatAsState(
-                    targetValue = if (isActive) 1.24f else 1f,
+                    targetValue = if (isActive) 1.30f else 1f,
                     animationSpec = spring(
-                        dampingRatio = 0.62f,
+                        dampingRatio = 0.65f,
                         stiffness = Spring.StiffnessMedium,
                     ),
                     label = "railItemScale",
                 )
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(slotHeight),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (isActive) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(palette.accent.copy(alpha = 0.20f)),
-                        )
-                    }
-
-                    if (letter == FAVORITES_STAR) {
-                        Icon(
-                            imageVector = Icons.Rounded.Star,
-                            contentDescription = "Favoritos",
-                            tint = if (isActive) palette.accent else palette.accent.copy(alpha = 0.90f),
-                            modifier = Modifier
-                                .size(17.dp)
-                                .graphicsLayer {
-                                    scaleX = itemScale
-                                    scaleY = itemScale
-                                },
-                        )
-                        // Subtle bottom divider inside the uniform star slot so hit mapping stays 1:1
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .width(16.dp)
-                                .height(1.dp)
-                                .background(palette.borderColor.copy(alpha = 0.55f)),
-                        )
-                    } else {
-                        Text(
-                            text = letter.toString(),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 13.sp,
-                                fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                lineHeight = 16.sp,
-                            ),
-                            color = if (isActive) {
-                                palette.accent
-                            } else {
-                                palette.textPrimary.copy(alpha = 0.84f)
-                            },
-                            modifier = Modifier.graphicsLayer {
+                if (letter == FAVORITES_STAR) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = "Favoritos",
+                        tint = if (isActive) palette.accent else palette.accent.copy(alpha = 0.88f),
+                        modifier = Modifier
+                            .padding(vertical = 2.dp)
+                            .size(13.dp)
+                            .graphicsLayer {
                                 scaleX = itemScale
                                 scaleY = itemScale
                             },
-                        )
-                    }
+                    )
+                    // Subtle separator dot between ★ Favorites and alphabetical letters
+                    Box(
+                        modifier = Modifier
+                            .padding(vertical = 2.dp)
+                            .size(2.5.dp)
+                            .clip(CircleShape)
+                            .background(palette.textSecondary.copy(alpha = 0.45f)),
+                    )
+                    Spacer(modifier = Modifier.height(1.dp))
+                } else {
+                    Text(
+                        text = letter.toString(),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 11.sp,
+                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                            lineHeight = 14.sp,
+                        ),
+                        color = if (isActive) {
+                            palette.accent
+                        } else {
+                            palette.textPrimary.copy(alpha = 0.78f)
+                        },
+                        modifier = Modifier
+                            .padding(vertical = 1.dp)
+                            .graphicsLayer {
+                                scaleX = itemScale
+                                scaleY = itemScale
+                            },
+                    )
                 }
             }
         }
@@ -281,9 +261,8 @@ fun AlphabetRail(
 }
 
 /**
- * Floating preview bubble shown while scrubbing the [AlphabetRail], gliding vertically
- * alongside the user's thumb and rendering a crisp vector star for [FAVORITES_STAR]
- * or the bold section letter.
+ * Floating preview bubble shown while scrubbing the [AlphabetRail], rendering a crisp
+ * vector star for [FAVORITES_STAR] or the bold section letter.
  */
 @Composable
 fun AlphabetPreviewBubble(
@@ -294,10 +273,10 @@ fun AlphabetPreviewBubble(
 
     Box(
         modifier = modifier
-            .size(68.dp)
+            .size(66.dp)
             .clip(CircleShape)
-            .background(palette.surface.copy(alpha = 0.94f))
-            .border(1.2.dp, palette.borderColor.copy(alpha = 0.75f), CircleShape),
+            .background(palette.surface.copy(alpha = 0.92f))
+            .border(1.dp, palette.borderColor.copy(alpha = 0.7f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         AnimatedContent(
@@ -313,7 +292,7 @@ fun AlphabetPreviewBubble(
                     imageVector = Icons.Rounded.Star,
                     contentDescription = "Favoritos",
                     tint = palette.accent,
-                    modifier = Modifier.size(31.dp),
+                    modifier = Modifier.size(30.dp),
                 )
             } else {
                 Text(

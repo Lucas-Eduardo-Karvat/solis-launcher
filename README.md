@@ -4,17 +4,17 @@ Um launcher Android minimalista, rápido e com visual profissional inspirado no 
 
 ---
 
-## Funcionalidades (v0.5.1)
+## Funcionalidades (v0.5.2)
 
 * **Tela Inicial Limpa Somente com Favoritos (Zero Botões de Busca):**
   * Ao abrir o launcher, aparecem apenas o **Relógio/Data** e seus **apps Favoritos** (sem botão de busca poluindo a tela).
   * Segurar no relógio ou na área vazia também abre o **Solis Studio** rapidamente.
-* **Barra Alfabética `★` + `A–Z` Ampla, Vertical e Oculta por Padrão:**
-  * Faixa lateral generosa de **`80.dp` por toda a altura útil da tela** (direita por padrão, configurável) com resposta instantânea ao toque (zero atraso de arrasto) e cápsula visual mais larga (`46.dp`) que percorre a vertical da tela conforme necessário.
-  * A bolha de prévia acompanha suavemente a altura do dedo enquanto você desliza pelas letras; soltar mantém a lista A–Z aberta na letra escolhida e deslizar até a **`★`** (ou apertar Voltar / Home) retorna aos **Favoritos**.
-* **Pesquisa Elástica "Esticar e Soltar" (Área Centro-Esquerda):**
-  * Puxe para baixo sobre os nomes/ícones dos apps favoritos (excluindo a faixa alfabética lateral) para sentir a resistência elástica progressiva (*rubber-band*) com cabo de tensão no topo e cápsula animada (**`"Puxe para buscar"`** → **`"Solte para buscar"`** com feedback tátil).
-  * A busca + teclado só abrem quando você **solta o dedo após esticar até o final**; se soltar antes ou voltar para cima, a tela retorna com efeito de mola elástica sem abrir a busca.
+* **Barra Alfabética `★` + `A–Z` Clássica (Fina no Visual, Ampla no Toque) & Favoritos como Seção Contínua:**
+  * Visual fino e minimalista oculto por padrão, apoiado por uma faixa invisível generosa de **`80.dp` por toda a altura útil da tela** com resposta instantânea ao encostar o dedo.
+  * A estrela **`★`** representa a seção **`★ FAVORITOS`** no início da **mesma lista contínua** logo acima de `# / A–Z` (sem trocar de aba): ao deslizar ou selecionar `★`, a lista rola suavemente até os Favoritos com o restante do alfabeto continuando logo abaixo. Apertar **Voltar**, **Home** ou abrir um app recolhe a lista de volta para a Home limpa só com Favoritos.
+* **Pesquisa Elástica Limpa "Esticar e Soltar" (Área Centro-Esquerda):**
+  * Puxe para baixo sobre o relógio e os apps favoritos (excluindo a faixa alfabética lateral) para sentir apenas a animação elástica pura (*rubber-band*) esticando os próprios apps para baixo — **sem nenhum botão ou cápsula flutuante no topo**.
+  * Ao atingir o limite esticado há uma vibração tátil discreta, e a busca + teclado abrem **somente ao soltar o dedo no limite**; soltando antes ou voltando para cima, os apps retornam com mola elástica sem abrir a busca.
 * **7 Wallpapers Exclusivos em Alta Resolução (`1080×2400` `.webp`) + Modo Transparente:**
   * Imagens otimizadas em `drawable-nodpi/` (~30–200 KB cada) com *scrim* calibrado para leitura perfeita em qualquer tema.
 * **Motor de Ícones Niagara Anycons + Pacote Open-Source `Lawnicons` Embutido (Apache 2.0):**

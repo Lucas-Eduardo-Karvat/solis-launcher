@@ -75,7 +75,11 @@ class LauncherViewModel(
                 "estilos".contains(trimmedQuery, ignoreCase = true)
             )
 
-        val (letters, letterToIndex) = buildAlphabetIndex(visibleApps = visibleApps)
+        val (letters, letterToIndex) = buildAlphabetIndex(
+            visibleApps = visibleApps,
+            favoritesCount = favorites.size,
+            showClock = prefs.showClock,
+        )
 
         LauncherUiState(
             favorites = favorites,
@@ -241,18 +245,22 @@ class LauncherViewModel(
 
     companion object {
         /**
-         * Builds the ★ + A-Z symbol list and computes the exact LazyColumn item index
-         * inside the All-Apps list (where item 0 is the "★ Favoritos" back header).
+         * Builds the ★ + A-Z symbol list and computes the exact LazyColumn item indices
+         * inside the unified continuous list (Clock + ★ FAVORITOS section + A-Z sections).
          */
         internal fun buildAlphabetIndex(
             visibleApps: List<AppInfo>,
+            favoritesCount: Int = 0,
+            showClock: Boolean = true,
         ): Pair<List<Char>, Map<Char, Int>> {
             val letters = mutableListOf(FAVORITES_STAR)
             val indexMap = linkedMapOf<Char, Int>()
             indexMap[FAVORITES_STAR] = 0
 
-            // Item 0 in AllApps LazyColumn is the "★ Favoritos" return pill
-            var offset = 1
+            val clockItems = if (showClock) 1 else 0
+            val favoritesHeaderItems = 1 // "★ FAVORITOS" section header
+            val favoritesBodyItems = if (favoritesCount > 0) favoritesCount else 1 // inline empty hint
+            var offset = clockItems + favoritesHeaderItems + favoritesBodyItems
             var lastLetter: Char? = null
 
             for (app in visibleApps) {

@@ -22,20 +22,36 @@ class LauncherIndexTest {
     }
 
     @Test
-    fun `buildAlphabetIndex prepends favorites star and computes exact AllApps LazyColumn offsets`() {
+    fun `buildAlphabetIndex prepends favorites star and computes exact unified LazyColumn offsets`() {
         val apps = listOf(
             AppInfo("pkg.a1", "Act", "Alpha"),
             AppInfo("pkg.a2", "Act", "Amazon"),
             AppInfo("pkg.c1", "Act", "Calendar"),
         )
 
-        // AllApps LazyColumn: BackPill(0), 'A' header(1), Alpha(2), Amazon(3), 'C' header(4), Calendar(5)
-        val (letters, indexMap) = LauncherViewModel.buildAlphabetIndex(visibleApps = apps)
+        // Unified LazyColumn with clock + 2 favorites:
+        // Clock(0), ★ FAVORITOS header(1), Fav1(2), Fav2(3), 'A' header(4), Alpha(5), Amazon(6), 'C' header(7), Calendar(8)
+        val (letters, indexMap) = LauncherViewModel.buildAlphabetIndex(
+            visibleApps = apps,
+            favoritesCount = 2,
+            showClock = true,
+        )
 
         assertEquals(listOf(FAVORITES_STAR, 'A', 'C'), letters)
         assertEquals(0, indexMap[FAVORITES_STAR])
-        assertEquals(1, indexMap['A'])
-        assertEquals(4, indexMap['C'])
+        assertEquals(4, indexMap['A'])
+        assertEquals(7, indexMap['C'])
+
+        // Unified LazyColumn without clock and 0 favorites:
+        // ★ FAVORITOS header(0), InlineEmptyHint(1), 'A' header(2), Alpha(3), Amazon(4), 'C' header(5)
+        val (_, noClockIndexMap) = LauncherViewModel.buildAlphabetIndex(
+            visibleApps = apps,
+            favoritesCount = 0,
+            showClock = false,
+        )
+        assertEquals(0, noClockIndexMap[FAVORITES_STAR])
+        assertEquals(2, noClockIndexMap['A'])
+        assertEquals(5, noClockIndexMap['C'])
     }
 
     @Test
