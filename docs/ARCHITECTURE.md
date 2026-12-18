@@ -29,14 +29,14 @@ Este documento descreve a organização modular do **Solis Launcher**, as respon
 * **Principais arquivos:**
   * `AppInfo`: representa um app instalável (`packageName`, `activityName`, `label`, `indexLetter`) com normalização Unicode (`Á -> A`, dígitos/símbolos -> `#`).
   * `StyleModels`: define `LauncherStylePreset` (8 suites Niagara-inspired), `WallpaperStyle` (7 wallpapers `.webp` + sistema transparente), `LauncherFont` (5 fontes), `IconVisualStyle` (7 estilos Anycons: `LAWN_LINE`, `NIAGARA_DOTS`, `SOFT_STICKER`, `PASTEL_TONAL`, `FROSTED_GLASS`, `ORIGINAL`, `HIDDEN`), `ListDensity`, `ListAlignment`, `TextSizeScale` e `IconSizeScale`.
-  * `LauncherPreferences`: estado completo de personalização (com `alphabetAlwaysVisible = false`, `showSearchIcon = false` e `homeFavoritesOnly = false` por padrão).
+  * `LauncherPreferences`: estado completo de personalização (com `alphabetAlwaysVisible = false` e `showSearchIcon = false` por padrão).
 
 ### `:core:data` (Android Library)
 * **Responsabilidade:** Acesso a dados do sistema Android e persistência local.
 * **Principais arquivos:**
   * `InstalledAppsDataSource`: consulta `PackageManager`, ordena com `Collator`, mantém cache em memória de ícones (`ConcurrentHashMap`) e expõe `launchApp`, `openAppInfo` e `requestUninstall`.
   * `PackageChangeMonitor`: `BroadcastReceiver` reativo (`callbackFlow`) para `ACTION_PACKAGE_ADDED`, `REMOVED`, `CHANGED` e `REPLACED`.
-  * `PreferencesDataSource`: persistência reativa com **Jetpack Preferences DataStore**, incluindo `applyStylePreset()` atômico, migração automática de chaves legadas, `setHomeFavoritesOnly()` e `resetCustomizationToDefaults()`.
+  * `PreferencesDataSource`: persistência reativa com **Jetpack Preferences DataStore**, incluindo `applyStylePreset()` atômico, migração automática de chaves legadas e `resetCustomizationToDefaults()`.
   * `AppRepository`: fachada única consumida pelas features.
 
 ### `:core:ui` (Android Library + Jetpack Compose)
@@ -51,18 +51,22 @@ Este documento descreve a organização modular do **Solis Launcher**, as respon
   * `AppIconImage`: `StyledAppIcon` implementa os 7 estilos Niagara Anycons com extração de cor dominante vibrante do app (`extractVibrantAccent`) para *Minimal Dots* e *Sticker Suave*.
 
 ### `:feature:launcher` (Android Library + Compose + ViewModel)
-* **Responsabilidade:** Experiência da tela inicial estilo Niagara e o **Solis Studio**.
+* **Responsabilidade:** Experiência Niagara-first da tela inicial e o **Solis Studio**.
 * **Principais arquivos:**
-  * `LauncherUiState` & `LauncherViewModel`: combina apps instalados, favoritos, busca (incluindo *"Solis Launcher"*), overlays e preferências.
-  * `AlphabetRail`: barra compacta e centralizada na borda da tela. Mantém o alvo de toque sempre montado e anima `graphicsLayer.alpha`, permitindo o modo oculto por padrão (`alphabetAlwaysVisible = false`).
-  * `LauncherScreen`: lista principal com **gesto automático de puxar para cima para buscar** (via zona inferior `BottomSwipeUpSearchZone`, gesto no cabeçalho do relógio e `NestedScrollConnection.onPostScroll` no overscroll para cima) com abertura automática do teclado (`LocalSoftwareKeyboardController`), modo opcional `homeFavoritesOnly`, `ModalBottomSheet` ao toque longo e o item dedicado **"Solis Launcher"** no fim da lista.
+  * `LauncherUiState` & `LauncherViewModel`: gerencia os 3 modos da Home (`FAVORITES`, `ALL_APPS` via `isBrowsingAllApps`, `SEARCH`), busca (incluindo *"Solis Launcher"*), `buildAlphabetIndex()` com `FAVORITES_STAR = '★'` no topo do índice, overlays e preferências.
+  * `AlphabetRail`: barra compacta `★` + `A–Z` centralizada na borda da tela com slide horizontal suave, onda de escala (`spring`) no símbolo ativo e `AlphabetPreviewBubble` vetorial (renderiza `Icons.Rounded.Star` para `★`).
+  * `LauncherScreen`:
+    * Home limpa exibindo apenas **Relógio + Favoritos** (ou cartão de boas-vindas se não houver favoritos ainda), sem botão inferior de busca.
+    * **Gesto elástico de puxar para baixo** restrito à área centro-esquerda (`x <= 84%` quando a barra está na direita), usando `NestedScrollConnection` + observador `awaitFirstDown(requireUnconsumed = false)` que não bloqueia toques ou long-press nos apps, com `PullDownSearchIndicator` e expansão suave da barra de busca + teclado automático.
+    * `AnimatedContent` suave entre Favoritos, Todos os Apps (mantendo a letra aberta ao soltar o dedo, com retorno por `★`, Voltar ou Home) e Busca.
+    * `ModalBottomSheet` ao toque longo e o item dedicado **"Solis Launcher"** no fim da lista A–Z.
   * `SolisSettingsScreen`: **Solis Studio** com cromo escuro neutro e 4 abas inferiores (**Estilos** com `HorizontalPager` de mockups realistas de smartphone + parallax, **Aparência** com galerias visuais de wallpapers/ícones/fontes, **Layout** e **Apps**).
 
 ### `:app` (Android Application)
 * **Responsabilidade:** Integração com o Android OS.
 * **Principais arquivos:**
   * `AndroidManifest.xml`: `<queries>` para `CATEGORY_LAUNCHER`, `MainActivity` com `CATEGORY_HOME` + `CATEGORY_DEFAULT` e ícone adaptativo `@mipmap/ic_launcher` (com camada `<monochrome>`).
-  * `MainActivity`: aplica `SolisTheme(uiState.preferences)`, controla dinamicamente `isAppearanceLightStatusBars` / `isAppearanceLightNavigationBars`, trata `onNewIntent` (botão Home volta à tela inicial) e intercepta `BackHandler`.
+  * `MainActivity`: aplica `SolisTheme(uiState.preferences)`, controla dinamicamente `isAppearanceLightStatusBars` / `isAppearanceLightNavigationBars`, trata `onNewIntent` (botão Home volta aos Favoritos fechando overlays) e intercepta `BackHandler` (fecha menu -> Studio -> Busca -> Lista A–Z -> permanece nos Favoritos).
 
 ---
 

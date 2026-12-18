@@ -4,20 +4,25 @@ Um launcher Android minimalista, rápido e com visual profissional inspirado no 
 
 ---
 
-## Funcionalidades (v0.4.0)
+## Funcionalidades (v0.5.0)
 
-* **7 Wallpapers Exclusivos em Alta Resolução (`1080x2400` `.webp`) + Modo Transparente:**
+* **Tela Inicial Limpa Somente com Favoritos (Zero Botões de Busca):**
+  * Ao abrir o launcher, aparecem apenas o **Relógio/Data** e seus **apps Favoritos** (sem botão de busca poluindo a tela).
+  * Segurar no relógio ou na área vazia também abre o **Solis Studio** rapidamente.
+* **Barra Alfabética `★` + `A–Z` Compacta e Oculta por Padrão:**
+  * Deslize o dedo na borda lateral (direita por padrão, configurável) para revelar suavemente o alfabeto com uma **estrela `★` no topo**.
+  * Arrastar para qualquer letra (`#`, `A`..`Z`) abre a lista completa de apps já naquela letra e mantém aberta ao soltar o dedo; deslizar até a **`★`** (ou apertar Voltar / Home) retorna suavemente aos **Favoritos**.
+* **Pesquisa por Nome Puxando para Baixo (Área Centro-Esquerda):**
+  * Puxe para baixo em cima dos nomes/ícones dos apps favoritos (do centro até o canto esquerdo, sem conflitar com o alfabeto na borda) para ativar o indicador elástico e abrir automaticamente a barra de busca com o teclado pronto para digitar.
+* **7 Wallpapers Exclusivos em Alta Resolução (`1080×2400` `.webp`) + Modo Transparente:**
   * Imagens otimizadas em `drawable-nodpi/` (~30–200 KB cada) com *scrim* calibrado para leitura perfeita em qualquer tema.
 * **Motor de Ícones Niagara Anycons + Pacote Open-Source `Lawnicons` Embutido (Apache 2.0):**
-  * **106 ícones vetoriais oficiais do `Lawnicons`** mapeando 120+ pacotes populares (apps do sistema Android/Google, WhatsApp, Instagram, Spotify, YouTube, Nubank, Inter, Itaú, Mercado Livre, iFood, Uber, etc.) + **fallbacks inteligentes por categoria**, garantindo 100% de cobertura vetorial uniforme.
-  * **7 Estilos de Ícones:** **Linear Minimal** (traço vetorial puro sem caixa/borda), **Minimal Dots** (bolinhas luminosas estilo *Niagara Dots*), **Sticker Suave** (adesivos recortados estilo *Niagara Sticker*), **Cápsula Pastel**, **Vidro Fosco**, **Nativos** e **Apenas Texto**.
+  * **106 ícones vetoriais oficiais do `Lawnicons`** mapeando 120+ pacotes populares + fallbacks inteligentes por categoria.
+  * **7 Estilos de Ícones:** **Linear Minimal** (traço puro sem borda), **Minimal Dots**, **Sticker Suave**, **Cápsula Pastel**, **Vidro Fosco**, **Nativos** e **Apenas Texto**.
 * **Solis Studio — App de Personalização com Carrossel de Slides (`HorizontalPager`):**
-  * Acesse o item **"Solis Launcher"** no final da lista de apps (ou buscando por *"Solis"*) para abrir o **Solis Studio** com 4 abas (**Estilos**, **Aparência**, **Layout** e **Apps**).
+  * Acesse pelo item **"Solis Launcher"** no fim da lista A–Z, na busca (*"Solis"*) ou segurando na tela inicial.
   * **8 Estilos Completos em Slides Interativos:** **Solar Horizon**, **Nordic Pine**, **Obsidian Dots**, **Alabaster Line**, **Prism Glass**, **Wanderlust**, **Atelier Noir** e **Niagara Classic**.
-* **Puxar para Cima Abre a Pesquisa e o Teclado Automaticamente:**
-  * Deslize para cima na zona inferior (*"^ Buscar"*), no cabeçalho do relógio ou no fim da lista (ou em qualquer ponto no **Modo Home Niagara — Só Favoritos**) para abrir a barra de busca com o teclado pronto para digitar.
-* **Barra Alfabética A–Z Compacta e Oculta por Padrão:** letras agrupadas na zona do polegar, invisível quando ociosa (deslize na borda lateral para revelar) ou sempre visível nas configurações (Direita ou Esquerda).
-* **Menu de Contexto Moderno (`ModalBottomSheet`):** pressione e segure qualquer app para Favoritar, Ocultar, ver Informações ou Desinstalar.
+* **Menu de Contexto Moderno (`ModalBottomSheet`):** segure em qualquer app para Favoritar, Ocultar, ver Informações ou Desinstalar.
 
 ---
 
@@ -59,7 +64,7 @@ adb shell am start -n com.lucas.solis/.MainActivity
 * **Sem cabo:** copie `app/build/outputs/apk/debug/app-debug.apk` para o celular e instale pelo gerenciador de arquivos.
 
 ### 5. Definir como Launcher padrão
-1. Role até o final da lista de apps e toque em **Solis Launcher**.
+1. Deslize na borda lateral para abrir a lista, role até o final e toque em **Solis Launcher** (ou segure na tela inicial).
 2. Vá até a aba **Apps** > **Definir como Launcher Padrão** > escolha **Solis Launcher**.
 
 ---
@@ -67,8 +72,8 @@ adb shell am start -n com.lucas.solis/.MainActivity
 ## Arquitetura & Licenças
 
 ```text
-:app                 -> MainActivity (CATEGORY_HOME, onNewIntent, status bar adaptativa, ícone adaptativo + monochrome)
-:feature:launcher    -> Home estilo Niagara, swipe-up-to-search, ModalBottomSheet, barra A-Z e Solis Studio (slides)
+:app                 -> MainActivity (CATEGORY_HOME, onNewIntent, BackHandler, status bar adaptativa)
+:feature:launcher    -> Home de Favoritos, ★ + A-Z rail, pull-down elástico, ModalBottomSheet e Solis Studio
 :core:ui             -> 7 wallpapers 1080x2400 WebP, 106 vetores Lawnicons + LawniconsCatalog, 5 fontes .ttf e Anycons
 :core:data           -> PackageManager, BroadcastReceiver de pacotes e Preferences DataStore
 :core:model          -> Modelos de domínio puros em Kotlin (AppInfo, StyleModels, LauncherPreferences)
