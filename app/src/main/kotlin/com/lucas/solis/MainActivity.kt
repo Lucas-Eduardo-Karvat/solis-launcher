@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
                         launcherViewModel.dismissAppMenu()
                         launcherViewModel.setSettingsOpen(false)
                         launcherViewModel.onSearchToggle(false)
+                        launcherViewModel.setBrowsingAllApps(false)
                         openSettingsTrigger.value = null
                     }
                     null -> Unit
@@ -73,6 +74,7 @@ class MainActivity : ComponentActivity() {
                         uiState.selectedAppForMenu != null -> launcherViewModel.dismissAppMenu()
                         uiState.isSettingsOpen -> launcherViewModel.setSettingsOpen(false)
                         uiState.isSearching -> launcherViewModel.onSearchToggle(false)
+                        uiState.isBrowsingAllApps -> launcherViewModel.setBrowsingAllApps(false)
                     }
                 }
 

@@ -24,8 +24,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * Coordinates installed apps, favorites, search filtering, alphabet rail indexing,
- * and full visual customization preferences.
+ * Coordinates installed apps, favorites-first home mode, ★ + A-Z rail browsing,
+ * pull-down search filtering, and full visual customization preferences.
  */
 class LauncherViewModel(
     private val repository: AppRepository,
@@ -33,6 +33,7 @@ class LauncherViewModel(
 
     private val searchQuery = MutableStateFlow("")
     private val isSearching = MutableStateFlow(false)
+    private val isBrowsingAllApps = MutableStateFlow(false)
     private val selectedAppForMenu = MutableStateFlow<AppInfo?>(null)
     private val isSettingsOpen = MutableStateFlow(false)
 
@@ -41,6 +42,7 @@ class LauncherViewModel(
         repository.preferences,
         searchQuery,
         isSearching,
+        isBrowsingAllApps,
         selectedAppForMenu,
         isSettingsOpen,
     ) { values ->
@@ -49,8 +51,9 @@ class LauncherViewModel(
         val prefs = values[1] as LauncherPreferences
         val query = values[2] as String
         val searching = values[3] as Boolean
-        val selectedApp = values[4] as AppInfo?
-        val settingsOpen = values[5] as Boolean
+        val browsingAll = values[4] as Boolean
+        val selectedApp = values[5] as AppInfo?
+        val settingsOpen = values[6] as Boolean
 
         val appByPackage = allApps.associateBy { it.packageName }
         val favorites = prefs.favoritePackages.mapNotNull { appByPackage[it] }
@@ -64,18 +67,15 @@ class LauncherViewModel(
             allApps.filter { it.label.contains(trimmedQuery, ignoreCase = true) }
         }
 
-        val matchesSolisEntry = trimmedQuery.isNotEmpty() && (
+        val matchesSolisEntry = trimmedQuery.isEmpty() || (
             "solis launcher".contains(trimmedQuery, ignoreCase = true) ||
                 "configurações".contains(trimmedQuery, ignoreCase = true) ||
                 "configuracoes".contains(trimmedQuery, ignoreCase = true) ||
-                "temas".contains(trimmedQuery, ignoreCase = true)
+                "temas".contains(trimmedQuery, ignoreCase = true) ||
+                "estilos".contains(trimmedQuery, ignoreCase = true)
             )
 
-        val (letters, letterToIndex) = buildAlphabetIndex(
-            showClock = prefs.showClock,
-            favoritesCount = favorites.size,
-            visibleApps = visibleApps,
-        )
+        val (letters, letterToIndex) = buildAlphabetIndex(visibleApps = visibleApps)
 
         LauncherUiState(
             favorites = favorites,
@@ -87,6 +87,7 @@ class LauncherViewModel(
             letterToListIndex = letterToIndex,
             searchQuery = query,
             isSearching = searching,
+            isBrowsingAllApps = browsingAll,
             preferences = prefs,
             selectedAppForMenu = selectedApp,
             isSettingsOpen = settingsOpen,
@@ -106,6 +107,7 @@ class LauncherViewModel(
             searchQuery.value = ""
             isSearching.value = false
         }
+        isBrowsingAllApps.value = false
     }
 
     fun onOpenSolisSettings() {
@@ -114,6 +116,10 @@ class LauncherViewModel(
             isSearching.value = false
         }
         isSettingsOpen.value = true
+    }
+
+    fun setBrowsingAllApps(browsing: Boolean) {
+        isBrowsingAllApps.value = browsing
     }
 
     fun onAppLongClick(app: AppInfo) {
@@ -161,6 +167,8 @@ class LauncherViewModel(
 
     fun onSearchSubmit() {
         val current = uiState.value
+        val trimmed = current.searchQuery.trim()
+        if (trimmed.isEmpty()) return
         when {
             current.filteredApps.size == 1 && !current.showSolisSettingsInSearch -> {
                 onAppClick(current.filteredApps.first())
@@ -203,10 +211,6 @@ class LauncherViewModel(
         viewModelScope.launch { repository.setShowSearchIcon(show) }
     }
 
-    fun setHomeFavoritesOnly(favoritesOnly: Boolean) {
-        viewModelScope.launch { repository.setHomeFavoritesOnly(favoritesOnly) }
-    }
-
     fun setShowClock(show: Boolean) {
         viewModelScope.launch { repository.setShowClock(show) }
     }
@@ -237,19 +241,18 @@ class LauncherViewModel(
 
     companion object {
         /**
-         * Computes the LazyColumn item index for each section letter, accounting for the
-         * optional clock header and favorites section that precede the alphabetical list.
+         * Builds the ★ + A-Z symbol list and computes the exact LazyColumn item index
+         * inside the All-Apps list (where item 0 is the "★ Favoritos" back header).
          */
         internal fun buildAlphabetIndex(
-            showClock: Boolean = true,
-            favoritesCount: Int,
             visibleApps: List<AppInfo>,
         ): Pair<List<Char>, Map<Char, Int>> {
-            var offset = (if (showClock) 1 else 0) +
-                if (favoritesCount > 0) (1 + favoritesCount) else 0
-
-            val letters = mutableListOf<Char>()
+            val letters = mutableListOf(FAVORITES_STAR)
             val indexMap = linkedMapOf<Char, Int>()
+            indexMap[FAVORITES_STAR] = 0
+
+            // Item 0 in AllApps LazyColumn is the "★ Favoritos" return pill
+            var offset = 1
             var lastLetter: Char? = null
 
             for (app in visibleApps) {
@@ -257,7 +260,7 @@ class LauncherViewModel(
                     lastLetter = app.indexLetter
                     letters.add(app.indexLetter)
                     indexMap[app.indexLetter] = offset
-                    offset += 1 // section header item
+                    offset += 1 // section letter header
                 }
                 offset += 1 // app row item
             }

@@ -151,7 +151,6 @@ fun SolisSettingsScreen(
     onShowClockChange: (Boolean) -> Unit,
     onUse24HourChange: (Boolean) -> Unit,
     onShowSearchIconChange: (Boolean) -> Unit,
-    onHomeFavoritesOnlyChange: (Boolean) -> Unit,
     onListAlignmentChange: (ListAlignment) -> Unit,
     onListDensityChange: (ListDensity) -> Unit,
     onRemoveFavorite: (AppInfo) -> Unit,
@@ -267,7 +266,6 @@ fun SolisSettingsScreen(
                     onShowClockChange = onShowClockChange,
                     onUse24HourChange = onUse24HourChange,
                     onShowSearchIconChange = onShowSearchIconChange,
-                    onHomeFavoritesOnlyChange = onHomeFavoritesOnlyChange,
                     onListAlignmentChange = onListAlignmentChange,
                     onListDensityChange = onListDensityChange,
                 )
@@ -699,20 +697,9 @@ private fun PhoneMockupSlide(
                         color = previewPalette.textSecondary,
                     )
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
-                    Text(
-                        text = "FAVORITOS",
-                        fontFamily = previewFont,
-                        fontSize = 7.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                        color = previewPalette.accent,
-                    )
-
-                    Spacer(modifier = Modifier.height(7.dp))
-
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         previewRows.forEach { app ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (preset.defaultIconStyle != IconVisualStyle.HIDDEN) {
@@ -751,7 +738,7 @@ private fun PhoneMockupSlide(
                     )
                 }
 
-                // 4. Miniature Compact A-Z Rail Hint on the Right Edge
+                // 4. Miniature Compact ★ + A-Z Rail Hint on the Right Edge
                 Column(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
@@ -762,12 +749,16 @@ private fun PhoneMockupSlide(
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    listOf("A", "C", "G", "M", "S").forEach { letter ->
+                    listOf("★", "A", "C", "G", "S").forEach { symbol ->
                         Text(
-                            text = letter,
-                            fontSize = 6.sp,
+                            text = symbol,
+                            fontSize = if (symbol == "★") 7.sp else 6.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = previewPalette.textPrimary.copy(alpha = 0.72f),
+                            color = if (symbol == "★") {
+                                previewPalette.accent
+                            } else {
+                                previewPalette.textPrimary.copy(alpha = 0.72f)
+                            },
                         )
                     }
                 }
@@ -1108,7 +1099,6 @@ private fun LayoutStudioTab(
     onShowClockChange: (Boolean) -> Unit,
     onUse24HourChange: (Boolean) -> Unit,
     onShowSearchIconChange: (Boolean) -> Unit,
-    onHomeFavoritesOnlyChange: (Boolean) -> Unit,
     onListAlignmentChange: (ListAlignment) -> Unit,
     onListDensityChange: (ListDensity) -> Unit,
 ) {
@@ -1178,25 +1168,15 @@ private fun LayoutStudioTab(
             StudioCard {
                 StudioCardTitleRow(
                     icon = Icons.Rounded.Search,
-                    title = "Busca & Gesto de Puxar para Cima",
-                    subtitle = "Puxe para cima na tela inicial para abrir a busca e o teclado automaticamente",
+                    title = "Busca & Navegação Niagara",
+                    subtitle = "Puxe para baixo sobre os favoritos para buscar • Deslize na borda A–Z (★ volta aos favoritos)",
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 StudioSwitchRow(
-                    title = "Mostrar lupa no topo",
-                    subtitle = "Opcional — o gesto de puxar para cima já abre a pesquisa sozinho",
+                    title = "Mostrar lupa discreta no topo",
+                    subtitle = "Opcional — puxar para baixo sobre os apps já abre a busca automaticamente",
                     checked = preferences.showSearchIcon,
                     onCheckedChange = onShowSearchIconChange,
-                )
-                HorizontalDivider(
-                    color = StudioColors.Border,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
-                StudioSwitchRow(
-                    title = "Modo Home Niagara (Só Favoritos)",
-                    subtitle = "Exibe apenas seus favoritos na tela inicial; deslize na borda A–Z para ver todos os apps",
-                    checked = preferences.homeFavoritesOnly,
-                    onCheckedChange = onHomeFavoritesOnlyChange,
                 )
             }
         }

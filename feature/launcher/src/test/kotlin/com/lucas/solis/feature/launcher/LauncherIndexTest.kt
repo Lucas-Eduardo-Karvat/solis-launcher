@@ -22,48 +22,34 @@ class LauncherIndexTest {
     }
 
     @Test
-    fun `buildAlphabetIndex computes exact LazyColumn offsets with clock and favorites`() {
+    fun `buildAlphabetIndex prepends favorites star and computes exact AllApps LazyColumn offsets`() {
         val apps = listOf(
             AppInfo("pkg.a1", "Act", "Alpha"),
             AppInfo("pkg.a2", "Act", "Amazon"),
             AppInfo("pkg.c1", "Act", "Calendar"),
         )
 
-        val (letters, indexMap) = LauncherViewModel.buildAlphabetIndex(
-            showClock = true,
-            favoritesCount = 2,
-            visibleApps = apps,
-        )
+        // AllApps LazyColumn: BackPill(0), 'A' header(1), Alpha(2), Amazon(3), 'C' header(4), Calendar(5)
+        val (letters, indexMap) = LauncherViewModel.buildAlphabetIndex(visibleApps = apps)
 
-        assertEquals(listOf('A', 'C'), letters)
-        assertEquals(4, indexMap['A'])
-        assertEquals(7, indexMap['C'])
+        assertEquals(listOf(FAVORITES_STAR, 'A', 'C'), letters)
+        assertEquals(0, indexMap[FAVORITES_STAR])
+        assertEquals(1, indexMap['A'])
+        assertEquals(4, indexMap['C'])
     }
 
     @Test
-    fun `buildAlphabetIndex computes exact LazyColumn offsets without clock and favorites`() {
-        val apps = listOf(
-            AppInfo("pkg.b1", "Act", "Browser"),
-            AppInfo("pkg.d1", "Act", "Drive"),
-        )
-
-        val (letters, indexMap) = LauncherViewModel.buildAlphabetIndex(
-            showClock = false,
-            favoritesCount = 0,
-            visibleApps = apps,
-        )
-
-        assertEquals(listOf('B', 'D'), letters)
-        assertEquals(0, indexMap['B'])
-        assertEquals(2, indexMap['D'])
+    fun `buildAlphabetIndex returns star even when visible apps list is empty`() {
+        val (letters, indexMap) = LauncherViewModel.buildAlphabetIndex(visibleApps = emptyList())
+        assertEquals(listOf(FAVORITES_STAR), letters)
+        assertEquals(0, indexMap[FAVORITES_STAR])
     }
 
     @Test
-    fun `default preferences hide alphabet rail and ship eight Niagara-inspired suites`() {
+    fun `default preferences hide alphabet rail and search icon and ship eight suites`() {
         val defaults = LauncherPreferences()
         assertFalse(defaults.alphabetAlwaysVisible)
         assertFalse(defaults.showSearchIcon)
-        assertFalse(defaults.homeFavoritesOnly)
 
         assertEquals(8, LauncherStylePreset.entries.size)
         assertEquals(8, WallpaperStyle.entries.size)

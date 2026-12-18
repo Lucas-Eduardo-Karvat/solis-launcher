@@ -2,17 +2,30 @@ package com.lucas.solis.feature.launcher
 
 import android.graphics.drawable.Drawable
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,15 +44,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
@@ -58,6 +72,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,12 +85,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -86,6 +103,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AppInfo
@@ -100,10 +118,13 @@ import kotlinx.coroutines.launch
 import com.lucas.solis.core.ui.R as CoreUiR
 
 /**
- * Main Niagara-inspired home screen for Solis Launcher with 8 bespoke WebP style suites,
- * open-source Lawnicons Anycons engine, compact hidden-by-default A-Z rail,
- * automatic swipe-up-to-search gesture, and the dedicated "Solis Launcher" Studio entry.
+ * Main Niagara-inspired home screen for Solis Launcher:
+ * - Clean Favorites-only Home by default (no bottom search button).
+ * - ★ + A-Z side rail: ★ jumps back to Favorites, letters open & persist All-Apps A-Z.
+ * - Elastic pull-down-to-search on the center-to-left area (over icons & names) with auto keyboard.
+ * - Silky spring & fade transitions throughout.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LauncherScreen(
     viewModel: LauncherViewModel,
@@ -112,11 +133,24 @@ fun LauncherScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs = state.preferences
     val palette = LocalSolisPalette.current
-    val listState = rememberLazyListState()
+    val favoritesListState = rememberLazyListState()
+    val allAppsListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
+
     var activeLetter by remember { mutableStateOf<Char?>(null) }
+    var lastBubbleSymbol by remember { mutableStateOf(FAVORITES_STAR) }
+    var pendingAllAppsScrollIndex by remember { mutableStateOf<Int?>(null) }
+
+    // Ensure the very first touch on an A-Z letter scrolls reliably as soon as All-Apps mounts
+    LaunchedEffect(state.isBrowsingAllApps, pendingAllAppsScrollIndex) {
+        val target = pendingAllAppsScrollIndex
+        if (state.isBrowsingAllApps && target != null) {
+            allAppsListState.scrollToItem(target)
+            pendingAllAppsScrollIndex = null
+        }
+    }
 
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
     val railOnRight = prefs.alphabetSide == AlphabetSide.RIGHT
@@ -127,31 +161,71 @@ fun LauncherScreen(
         viewModel.onSearchToggle(true)
     }
 
-    // Pull-up overscroll gesture: unconsumed upward pull (at end of list OR anywhere when list fits
-    // on one screen in Niagara Favorites-only mode) automatically opens the Search bar & keyboard!
-    val upwardPullThresholdPx = with(density) { 75.dp.toPx() }
-    var upwardPullAccumulator by remember { mutableFloatStateOf(0f) }
-    val pullUpToSearchConnection = remember(upwardPullThresholdPx) {
+    // Center-to-left elastic pull-down-to-search (keeps the side edge reserved for ★ A-Z rail)
+    var containerWidthPx by remember { mutableIntStateOf(1) }
+    var lastDownX by remember { mutableFloatStateOf(0f) }
+    var rawPullDownPx by remember { mutableFloatStateOf(0f) }
+    val pullTriggerPx = with(density) { 82.dp.toPx() }
+    val smoothPullDownPx by animateFloatAsState(
+        targetValue = rawPullDownPx,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "elasticPullDown",
+    )
+    val pullProgress = (smoothPullDownPx / pullTriggerPx).coerceIn(0f, 1f)
+
+    val pullDownToSearchConnection = remember(
+        state.isSearching,
+        state.isBrowsingAllApps,
+        railOnRight,
+        pullTriggerPx,
+    ) {
         object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (rawPullDownPx > 0f && available.y < 0f) {
+                    val consumedY = (-rawPullDownPx).coerceAtLeast(available.y)
+                    rawPullDownPx = (rawPullDownPx + available.y).coerceAtLeast(0f)
+                    return Offset(0f, consumedY)
+                }
+                return Offset.Zero
+            }
+
             override fun onPostScroll(
                 consumed: Offset,
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
-                if (source == NestedScrollSource.UserInput && available.y < 0f) {
-                    upwardPullAccumulator += -available.y
-                    if (upwardPullAccumulator >= upwardPullThresholdPx) {
-                        upwardPullAccumulator = 0f
+                if (state.isSearching || source != NestedScrollSource.UserInput || available.y <= 0f) {
+                    return Offset.Zero
+                }
+                val activeList = if (state.isBrowsingAllApps) allAppsListState else favoritesListState
+                val atTop = activeList.firstVisibleItemIndex == 0 &&
+                    activeList.firstVisibleItemScrollOffset == 0
+                val inCenterLeftZone = if (railOnRight) {
+                    lastDownX <= containerWidthPx * 0.84f
+                } else {
+                    lastDownX >= containerWidthPx * 0.16f
+                }
+
+                if (atTop && inCenterLeftZone) {
+                    rawPullDownPx = (rawPullDownPx + available.y * 0.65f).coerceAtMost(pullTriggerPx * 1.2f)
+                    if (rawPullDownPx >= pullTriggerPx) {
+                        rawPullDownPx = 0f
                         openSearchWithHaptics()
                     }
-                } else if (available.y > 0f || consumed.y > 0f) {
-                    upwardPullAccumulator = 0f
                 }
                 return Offset.Zero
             }
 
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                rawPullDownPx = 0f
+                return Velocity.Zero
+            }
+
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                upwardPullAccumulator = 0f
+                rawPullDownPx = 0f
                 return Velocity.Zero
             }
         }
@@ -160,9 +234,6 @@ fun LauncherScreen(
     val sampleAppsForStudio = remember(state.favorites, state.visibleApps) {
         (state.favorites + state.visibleApps).distinctBy { it.packageName }.take(6)
     }
-
-    // In pure Niagara Favorites-only mode, show the full A-Z list whenever scrubbing the A-Z rail.
-    val showAllAppsOnHome = !prefs.homeFavoritesOnly || activeLetter != null
 
     Box(modifier = modifier.fillMaxSize()) {
         // Edge-to-edge high-res WebP wallpaper background
@@ -177,15 +248,29 @@ fun LauncherScreen(
                 .padding(safePadding),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Top area: Search bar when active, or optional Search button (hidden by default)
-                if (state.isSearching) {
+                // Smoothly expanding Search Bar (triggered by pulling down over favorites)
+                AnimatedVisibility(
+                    visible = state.isSearching,
+                    enter = fadeIn(tween(200)) +
+                        expandVertically(
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        ) +
+                        slideInVertically(initialOffsetY = { -it / 3 }),
+                    exit = fadeOut(tween(150)) + shrinkVertically(tween(180)),
+                ) {
                     SearchBarRow(
                         query = state.searchQuery,
                         onQueryChange = viewModel::onSearchQueryChange,
                         onSubmit = viewModel::onSearchSubmit,
                         onClose = { viewModel.onSearchToggle(false) },
                     )
-                } else if (prefs.showSearchIcon) {
+                }
+
+                // Optional top search icon (hidden by default)
+                if (!state.isSearching && prefs.showSearchIcon) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -202,171 +287,94 @@ fun LauncherScreen(
                     }
                 }
 
-                // Main content area: list + compact A-Z rail + bottom swipe-up-to-search zone
+                // Main content area: Favorites Home / All-Apps A-Z / Search Results + ★ A-Z rail
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .nestedScroll(pullUpToSearchConnection),
+                        .onGloballyPositioned { coords ->
+                            containerWidthPx = coords.size.width.coerceAtLeast(1)
+                        }
+                        .pointerInput(Unit) {
+                            // Observe initial X non-invasively without consuming taps/long-presses/scrolls
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                lastDownX = down.position.x
+                            }
+                        }
+                        .nestedScroll(pullDownToSearchConnection),
                 ) {
                     val listStartPadding = when {
                         centeredList -> 36.dp
                         railOnRight -> 24.dp
-                        else -> 46.dp
+                        else -> 48.dp
                     }
                     val listEndPadding = when {
                         centeredList -> 36.dp
-                        railOnRight -> 46.dp
+                        railOnRight -> 48.dp
                         else -> 24.dp
                     }
                     val rowVerticalPad = prefs.listDensity.verticalPaddingDp.dp
 
-                    if (state.isSearching && state.searchQuery.isNotBlank()) {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                start = listStartPadding,
-                                end = listEndPadding,
-                                top = 8.dp,
-                                bottom = 32.dp,
-                            ),
-                        ) {
-                            items(
-                                items = state.filteredApps,
-                                key = { "search_${it.componentKey}" },
-                            ) { app ->
-                                AppListRow(
-                                    label = app.label,
-                                    packageKey = app.packageName,
-                                    icon = viewModel.getAppIcon(app.packageName),
-                                    iconStyle = prefs.iconStyle,
-                                    iconSizeDp = prefs.iconSizeScale.sizeDp,
-                                    verticalPadding = rowVerticalPad,
-                                    centered = centeredList,
-                                    onClick = { viewModel.onAppClick(app) },
-                                    onLongClick = { viewModel.onAppLongClick(app) },
-                                )
-                            }
+                    // Elastic pull-down search indicator floating smoothly from top
+                    if (pullProgress > 0.02f && !state.isSearching) {
+                        PullDownSearchIndicator(
+                            progress = pullProgress,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 12.dp)
+                                .graphicsLayer {
+                                    translationY = smoothPullDownPx * 0.25f
+                                    val s = lerp(0.68f, 1.08f, pullProgress)
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = pullProgress
+                                },
+                        )
+                    }
 
-                            if (state.showSolisSettingsInSearch) {
-                                item(key = "search_solis_settings") {
-                                    SolisBottomEntryRow(
-                                        iconStyle = prefs.iconStyle,
-                                        iconSizeDp = prefs.iconSizeScale.sizeDp,
-                                        verticalPadding = rowVerticalPad,
-                                        centered = centeredList,
-                                        onClick = viewModel::onOpenSolisSettings,
-                                    )
-                                }
-                            }
+                    // Smooth transition between Search Results, Favorites Home, and All-Apps A-Z
+                    val contentModifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            translationY = if (!state.isSearching) smoothPullDownPx * 0.45f else 0f
                         }
-                    } else {
-                        val clockSwipeThresholdPx = with(density) { 48.dp.toPx() }
 
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                start = listStartPadding,
-                                end = listEndPadding,
-                                top = if (prefs.showSearchIcon) 8.dp else 28.dp,
-                                bottom = 84.dp,
-                            ),
-                        ) {
-                            if (prefs.showClock) {
-                                item(key = "clock_header") {
-                                    var clockDragY by remember { mutableFloatStateOf(0f) }
-                                    SolisClockHeader(
-                                        use24HourFormat = prefs.use24HourFormat,
-                                        horizontalAlignment = if (centeredList) {
-                                            Alignment.CenterHorizontally
-                                        } else {
-                                            Alignment.Start
-                                        },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .pointerInput(clockSwipeThresholdPx) {
-                                                detectVerticalDragGestures(
-                                                    onDragStart = { clockDragY = 0f },
-                                                    onDragEnd = { clockDragY = 0f },
-                                                    onDragCancel = { clockDragY = 0f },
-                                                    onVerticalDrag = { _, dragAmount ->
-                                                        clockDragY += dragAmount
-                                                        if (clockDragY <= -clockSwipeThresholdPx) {
-                                                            clockDragY = 0f
-                                                            openSearchWithHaptics()
-                                                        }
-                                                    },
-                                                )
-                                            }
-                                            .padding(top = 8.dp, bottom = 28.dp),
-                                    )
-                                }
-                            }
-
-                            if (state.favorites.isNotEmpty()) {
-                                item(key = "favorites_header") {
-                                    SectionHeader(
-                                        title = "FAVORITOS",
-                                        centered = centeredList,
-                                    )
-                                }
-                                items(
-                                    items = state.favorites,
-                                    key = { "fav_${it.componentKey}" },
-                                ) { app ->
-                                    AppListRow(
-                                        label = app.label,
-                                        packageKey = app.packageName,
-                                        icon = viewModel.getAppIcon(app.packageName),
-                                        iconStyle = prefs.iconStyle,
-                                        iconSizeDp = prefs.iconSizeScale.sizeDp,
-                                        verticalPadding = rowVerticalPad,
-                                        centered = centeredList,
-                                        onClick = { viewModel.onAppClick(app) },
-                                        onLongClick = { viewModel.onAppLongClick(app) },
-                                    )
-                                }
-                            } else if (!showAllAppsOnHome) {
-                                item(key = "suggested_header") {
-                                    SectionHeader(
-                                        title = "PRINCIPAIS",
-                                        centered = centeredList,
-                                    )
-                                }
-                                items(
-                                    items = state.visibleApps.take(5),
-                                    key = { "sug_${it.componentKey}" },
-                                ) { app ->
-                                    AppListRow(
-                                        label = app.label,
-                                        packageKey = app.packageName,
-                                        icon = viewModel.getAppIcon(app.packageName),
-                                        iconStyle = prefs.iconStyle,
-                                        iconSizeDp = prefs.iconSizeScale.sizeDp,
-                                        verticalPadding = rowVerticalPad,
-                                        centered = centeredList,
-                                        onClick = { viewModel.onAppClick(app) },
-                                        onLongClick = { viewModel.onAppLongClick(app) },
-                                    )
-                                }
-                            }
-
-                            if (showAllAppsOnHome) {
-                                var currentLetter: Char? = null
-                                for (app in state.visibleApps) {
-                                    if (app.indexLetter != currentLetter) {
-                                        currentLetter = app.indexLetter
-                                        val headerChar = currentLetter
-                                        item(key = "header_$headerChar") {
-                                            SectionHeader(
-                                                title = headerChar.toString(),
-                                                centered = centeredList,
-                                                modifier = Modifier.padding(top = 16.dp),
-                                            )
-                                        }
-                                    }
-                                    item(key = "app_${app.componentKey}") {
+                    AnimatedContent(
+                        targetState = when {
+                            state.isSearching -> HomeContentMode.SEARCH
+                            state.isBrowsingAllApps -> HomeContentMode.ALL_APPS
+                            else -> HomeContentMode.FAVORITES
+                        },
+                        transitionSpec = {
+                            val enteringDown = targetState == HomeContentMode.ALL_APPS ||
+                                targetState == HomeContentMode.SEARCH
+                            val enter = fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                                slideInVertically(
+                                    animationSpec = tween(260, easing = FastOutSlowInEasing),
+                                    initialOffsetY = { if (enteringDown) it / 20 else -it / 20 },
+                                )
+                            val exit = fadeOut(tween(150, easing = FastOutSlowInEasing))
+                            enter.togetherWith(exit)
+                        },
+                        modifier = contentModifier,
+                        label = "homeModeTransition",
+                    ) { mode ->
+                        when (mode) {
+                            HomeContentMode.SEARCH -> {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(
+                                        start = listStartPadding,
+                                        end = listEndPadding,
+                                        top = 6.dp,
+                                        bottom = 36.dp,
+                                    ),
+                                ) {
+                                    items(
+                                        items = state.filteredApps,
+                                        key = { "search_${it.componentKey}" },
+                                    ) { app ->
                                         AppListRow(
                                             label = app.label,
                                             packageKey = app.packageName,
@@ -377,41 +385,228 @@ fun LauncherScreen(
                                             centered = centeredList,
                                             onClick = { viewModel.onAppClick(app) },
                                             onLongClick = { viewModel.onAppLongClick(app) },
+                                            modifier = Modifier.animateItem(),
+                                        )
+                                    }
+
+                                    if (state.showSolisSettingsInSearch) {
+                                        item(key = "search_solis_settings") {
+                                            SolisBottomEntryRow(
+                                                iconStyle = prefs.iconStyle,
+                                                iconSizeDp = prefs.iconSizeScale.sizeDp,
+                                                verticalPadding = rowVerticalPad,
+                                                centered = centeredList,
+                                                onClick = viewModel::onOpenSolisSettings,
+                                                modifier = Modifier.animateItem(),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            HomeContentMode.FAVORITES -> {
+                                LazyColumn(
+                                    state = favoritesListState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(
+                                        start = listStartPadding,
+                                        end = listEndPadding,
+                                        top = if (prefs.showSearchIcon) 8.dp else 32.dp,
+                                        bottom = 48.dp,
+                                    ),
+                                ) {
+                                    if (prefs.showClock) {
+                                        item(key = "clock_header") {
+                                            SolisClockHeader(
+                                                use24HourFormat = prefs.use24HourFormat,
+                                                horizontalAlignment = if (centeredList) {
+                                                    Alignment.CenterHorizontally
+                                                } else {
+                                                    Alignment.Start
+                                                },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .combinedClickable(
+                                                        interactionSource = remember { MutableInteractionSource() },
+                                                        indication = null,
+                                                        onClick = {},
+                                                        onLongClick = viewModel::onOpenSolisSettings,
+                                                    )
+                                                    .padding(top = 8.dp, bottom = 32.dp),
+                                            )
+                                        }
+                                    }
+
+                                    if (state.favorites.isNotEmpty()) {
+                                        items(
+                                            items = state.favorites,
+                                            key = { "fav_${it.componentKey}" },
+                                        ) { app ->
+                                            AppListRow(
+                                                label = app.label,
+                                                packageKey = app.packageName,
+                                                icon = viewModel.getAppIcon(app.packageName),
+                                                iconStyle = prefs.iconStyle,
+                                                iconSizeDp = prefs.iconSizeScale.sizeDp,
+                                                verticalPadding = rowVerticalPad,
+                                                centered = centeredList,
+                                                onClick = { viewModel.onAppClick(app) },
+                                                onLongClick = { viewModel.onAppLongClick(app) },
+                                                modifier = Modifier.animateItem(),
+                                            )
+                                        }
+                                    } else {
+                                        item(key = "empty_favorites_hint") {
+                                            EmptyFavoritesHintCard(
+                                                onOpenStudio = viewModel::onOpenSolisSettings,
+                                            )
+                                        }
+                                    }
+
+                                    // Empty space below favorites: long-pressing opens Solis Studio cleanly
+                                    item(key = "home_empty_longpress_area") {
+                                        Spacer(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(180.dp)
+                                                .combinedClickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                    onClick = {},
+                                                    onLongClick = viewModel::onOpenSolisSettings,
+                                                ),
                                         )
                                     }
                                 }
                             }
 
-                            // Dedicated "Solis Launcher" Studio entry at the very end of the app list
-                            item(key = "solis_section_header") {
-                                SectionHeader(
-                                    title = "SOLIS",
-                                    centered = centeredList,
-                                    modifier = Modifier.padding(top = 24.dp),
-                                )
-                            }
-                            item(key = "solis_launcher_entry") {
-                                SolisBottomEntryRow(
-                                    iconStyle = prefs.iconStyle,
-                                    iconSizeDp = prefs.iconSizeScale.sizeDp,
-                                    verticalPadding = rowVerticalPad,
-                                    centered = centeredList,
-                                    onClick = viewModel::onOpenSolisSettings,
-                                )
+                            HomeContentMode.ALL_APPS -> {
+                                LazyColumn(
+                                    state = allAppsListState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(
+                                        start = listStartPadding,
+                                        end = listEndPadding,
+                                        top = 12.dp,
+                                        bottom = 52.dp,
+                                    ),
+                                ) {
+                                    // Item 0: subtle "★ Favoritos" pill to return to Favorites Home
+                                    item(key = "back_to_favorites_pill") {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(bottom = 12.dp),
+                                            contentAlignment = if (centeredList) {
+                                                Alignment.Center
+                                            } else {
+                                                Alignment.CenterStart
+                                            },
+                                        ) {
+                                            val pillShape = RoundedCornerShape(16.dp)
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(pillShape)
+                                                    .background(palette.surface.copy(alpha = 0.56f))
+                                                    .border(
+                                                        0.8.dp,
+                                                        palette.borderColor.copy(alpha = 0.5f),
+                                                        pillShape,
+                                                    )
+                                                    .clickable { viewModel.setBrowsingAllApps(false) }
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Star,
+                                                    contentDescription = null,
+                                                    tint = palette.accent,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                                Text(
+                                                    text = "Favoritos",
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
+                                                    color = palette.textPrimary,
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    var currentLetter: Char? = null
+                                    for (app in state.visibleApps) {
+                                        if (app.indexLetter != currentLetter) {
+                                            currentLetter = app.indexLetter
+                                            val headerChar = currentLetter
+                                            item(key = "header_$headerChar") {
+                                                SectionHeader(
+                                                    title = headerChar.toString(),
+                                                    centered = centeredList,
+                                                    modifier = Modifier.padding(top = 14.dp),
+                                                )
+                                            }
+                                        }
+                                        item(key = "app_${app.componentKey}") {
+                                            AppListRow(
+                                                label = app.label,
+                                                packageKey = app.packageName,
+                                                icon = viewModel.getAppIcon(app.packageName),
+                                                iconStyle = prefs.iconStyle,
+                                                iconSizeDp = prefs.iconSizeScale.sizeDp,
+                                                verticalPadding = rowVerticalPad,
+                                                centered = centeredList,
+                                                onClick = { viewModel.onAppClick(app) },
+                                                onLongClick = { viewModel.onAppLongClick(app) },
+                                            )
+                                        }
+                                    }
+
+                                    // Dedicated "Solis Launcher" Studio entry at the very end of the list
+                                    item(key = "solis_section_header") {
+                                        SectionHeader(
+                                            title = "SOLIS",
+                                            centered = centeredList,
+                                            modifier = Modifier.padding(top = 24.dp),
+                                        )
+                                    }
+                                    item(key = "solis_launcher_entry") {
+                                        SolisBottomEntryRow(
+                                            iconStyle = prefs.iconStyle,
+                                            iconSizeDp = prefs.iconSizeScale.sizeDp,
+                                            verticalPadding = rowVerticalPad,
+                                            centered = centeredList,
+                                            onClick = viewModel::onOpenSolisSettings,
+                                        )
+                                    }
+                                }
                             }
                         }
+                    }
 
-                        // Compact hidden-by-default A-Z rail
+                    // Compact hidden-by-default ★ + A-Z rail (hidden while searching)
+                    if (!state.isSearching) {
                         AlphabetRail(
                             letters = state.availableLetters,
                             activeLetter = activeLetter,
                             alwaysVisible = prefs.alphabetAlwaysVisible,
-                            onLetterSelected = { letter ->
-                                activeLetter = letter
-                                val targetIndex = state.letterToListIndex[letter]
-                                if (targetIndex != null) {
-                                    scope.launch {
-                                        listState.scrollToItem(targetIndex)
+                            isRightSide = railOnRight,
+                            onLetterSelected = { symbol ->
+                                activeLetter = symbol
+                                lastBubbleSymbol = symbol
+                                if (symbol == FAVORITES_STAR) {
+                                    pendingAllAppsScrollIndex = null
+                                    viewModel.setBrowsingAllApps(false)
+                                    scope.launch { favoritesListState.animateScrollToItem(0) }
+                                } else {
+                                    val targetIndex = state.letterToListIndex[symbol]
+                                    if (!state.isBrowsingAllApps) {
+                                        pendingAllAppsScrollIndex = targetIndex
+                                        viewModel.setBrowsingAllApps(true)
+                                    } else if (targetIndex != null) {
+                                        scope.launch { allAppsListState.scrollToItem(targetIndex) }
                                     }
                                 }
                             },
@@ -425,29 +620,23 @@ fun LauncherScreen(
                             modifier = Modifier
                                 .align(if (railOnRight) Alignment.CenterEnd else Alignment.CenterStart)
                                 .padding(
-                                    end = if (railOnRight) 56.dp else 0.dp,
-                                    start = if (railOnRight) 0.dp else 56.dp,
+                                    end = if (railOnRight) 58.dp else 0.dp,
+                                    start = if (railOnRight) 0.dp else 58.dp,
                                 ),
                         ) {
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = activeLetter != null,
-                                enter = fadeIn(),
-                                exit = fadeOut(),
+                                enter = fadeIn(tween(130)) + scaleIn(
+                                    initialScale = 0.72f,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.7f,
+                                        stiffness = Spring.StiffnessMedium,
+                                    ),
+                                ),
+                                exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.80f),
                             ) {
-                                activeLetter?.let { letter ->
-                                    AlphabetPreviewBubble(letter = letter)
-                                }
+                                AlphabetPreviewBubble(letter = lastBubbleSymbol)
                             }
-                        }
-
-                        // Dedicated bottom swipe-up-to-search gesture strip & subtle Niagara search pill
-                        if (!state.isSearching) {
-                            BottomSwipeUpSearchZone(
-                                onTriggerSearch = ::openSearchWithHaptics,
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth(),
-                            )
                         }
                     }
                 }
@@ -457,8 +646,14 @@ fun LauncherScreen(
         // Full-screen Solis Studio overlay
         AnimatedVisibility(
             visible = state.isSettingsOpen,
-            enter = fadeIn() + slideInVertically(initialOffsetY = { it / 10 }),
-            exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 10 }),
+            enter = fadeIn(tween(220)) + slideInVertically(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+                initialOffsetY = { it / 12 },
+            ),
+            exit = fadeOut(tween(170)) + slideOutVertically(targetOffsetY = { it / 12 }),
         ) {
             SolisSettingsScreen(
                 preferences = prefs,
@@ -477,7 +672,6 @@ fun LauncherScreen(
                 onShowClockChange = viewModel::setShowClock,
                 onUse24HourChange = viewModel::setUse24HourFormat,
                 onShowSearchIconChange = viewModel::setShowSearchIcon,
-                onHomeFavoritesOnlyChange = viewModel::setHomeFavoritesOnly,
                 onListAlignmentChange = viewModel::setListAlignment,
                 onListDensityChange = viewModel::setListDensity,
                 onRemoveFavorite = viewModel::toggleFavorite,
@@ -506,60 +700,113 @@ fun LauncherScreen(
     }
 }
 
+private enum class HomeContentMode {
+    FAVORITES,
+    ALL_APPS,
+    SEARCH,
+}
+
 /**
- * Unobtrusive bottom swipe-up gesture strip: dragging upward (or tapping) immediately
- * launches the Search bar and brings up the keyboard.
+ * Frosted elastic search badge descending smoothly from the top as the user pulls down.
  */
 @Composable
-private fun BottomSwipeUpSearchZone(
-    onTriggerSearch: () -> Unit,
+private fun PullDownSearchIndicator(
+    progress: Float,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalSolisPalette.current
-    val swipeThresholdPx = with(LocalDensity.current) { 26.dp.toPx() }
-    var dragAccumulator by remember { mutableFloatStateOf(0f) }
-
+    val ready = progress >= 0.85f
     Box(
         modifier = modifier
-            .height(54.dp)
-            .pointerInput(swipeThresholdPx) {
-                detectVerticalDragGestures(
-                    onDragStart = { dragAccumulator = 0f },
-                    onDragEnd = { dragAccumulator = 0f },
-                    onDragCancel = { dragAccumulator = 0f },
-                    onVerticalDrag = { change, dragAmount ->
-                        change.consume()
-                        dragAccumulator += dragAmount
-                        if (dragAccumulator <= -swipeThresholdPx) {
-                            dragAccumulator = 0f
-                            onTriggerSearch()
-                        }
-                    },
-                )
-            },
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(if (ready) palette.accent else palette.surface.copy(alpha = 0.84f))
+            .border(
+                width = 1.dp,
+                color = if (ready) palette.accent else palette.borderColor.copy(alpha = 0.6f),
+                shape = CircleShape,
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        val pillShape = RoundedCornerShape(20.dp)
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = null,
+            tint = if (ready) palette.onAccent else palette.accent,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+/**
+ * Clean translucent onboarding card shown on Home only when the user has not pinned any favorites yet.
+ */
+@Composable
+private fun EmptyFavoritesHintCard(
+    onOpenStudio: () -> Unit,
+) {
+    val palette = LocalSolisPalette.current
+    val shape = RoundedCornerShape(20.dp)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(palette.surface.copy(alpha = 0.56f))
+            .border(0.8.dp, palette.borderColor.copy(alpha = 0.45f), shape)
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Row(
-            modifier = Modifier
-                .clip(pillShape)
-                .background(palette.surface.copy(alpha = 0.48f))
-                .border(0.75.dp, palette.borderColor.copy(alpha = 0.45f), pillShape)
-                .clickable(onClick = onTriggerSearch)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.KeyboardArrowUp,
+                imageVector = Icons.Rounded.Star,
                 contentDescription = null,
-                tint = palette.textSecondary.copy(alpha = 0.85f),
+                tint = palette.accent,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = "Seus Favoritos aparecem aqui",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = palette.textPrimary,
+            )
+        }
+        Text(
+            text = "Deslize na borda lateral para abrir o alfabeto A–Z ou puxe para baixo aqui para buscar. Segure em qualquer app para fixá-lo nos favoritos.",
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+            ),
+            color = palette.textSecondary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.accent.copy(alpha = 0.16f))
+                .border(0.8.dp, palette.accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenStudio)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = palette.accent,
                 modifier = Modifier.size(15.dp),
             )
             Text(
-                text = "Buscar",
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                color = palette.textSecondary.copy(alpha = 0.90f),
+                text = "Abrir Solis Studio",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = palette.accent,
             )
         }
     }
@@ -572,6 +819,7 @@ private fun SolisBottomEntryRow(
     verticalPadding: Dp,
     centered: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val palette = LocalSolisPalette.current
     val textShadow = if (palette.useTextShadow) {
@@ -585,7 +833,7 @@ private fun SolisBottomEntryRow(
     }
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
@@ -736,6 +984,7 @@ private fun AppListRow(
     centered: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val palette = LocalSolisPalette.current
     val textShadow = if (palette.useTextShadow) {
@@ -749,7 +998,7 @@ private fun AppListRow(
     }
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .combinedClickable(
