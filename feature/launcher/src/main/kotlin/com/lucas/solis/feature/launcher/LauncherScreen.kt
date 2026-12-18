@@ -4,6 +4,7 @@ import android.graphics.drawable.Drawable
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -18,6 +19,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,6 +78,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,14 +86,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -115,13 +124,57 @@ import com.lucas.solis.core.ui.SolisWallpaperBackground
 import com.lucas.solis.core.ui.StyledAppIcon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.exp
 import com.lucas.solis.core.ui.R as CoreUiR
+
+private const val PULL_DISARM_HYSTERESIS_RATIO = 0.82f
+
+/**
+ * Exponential rubber-band stretch curve: responsive initially, then progressively stiffer
+ * toward [maxVisualStretchPx] so the user visibly feels the end of the elastic stretch.
+ */
+internal fun computeElasticPullStretch(
+    rawDragPx: Float,
+    armDistancePx: Float,
+    maxVisualStretchPx: Float,
+): Float {
+    if (rawDragPx <= 0f) return 0f
+    val normalized = rawDragPx / armDistancePx.coerceAtLeast(1f)
+    return maxVisualStretchPx * (1f - exp(-normalized * 1.25f))
+}
+
+/**
+ * Normalized tension progress where 1.0f indicates the full armed stretch point.
+ */
+internal fun computePullProgress(
+    rawDragPx: Float,
+    armDistancePx: Float,
+): Float = (rawDragPx / armDistancePx.coerceAtLeast(1f)).coerceIn(0f, 1.35f)
+
+/**
+ * Hysteresis state machine for the pull-and-release search trigger:
+ * arms once [rawDragPx] reaches [armDistancePx], and only disarms if pulled back below
+ * 82% of [armDistancePx] while still holding the finger down.
+ */
+internal fun updatePullArmedState(
+    currentlyArmed: Boolean,
+    rawDragPx: Float,
+    armDistancePx: Float,
+): Boolean {
+    val safeArm = armDistancePx.coerceAtLeast(1f)
+    return if (currentlyArmed) {
+        rawDragPx >= safeArm * PULL_DISARM_HYSTERESIS_RATIO
+    } else {
+        rawDragPx >= safeArm
+    }
+}
 
 /**
  * Main Niagara-inspired home screen for Solis Launcher:
  * - Clean Favorites-only Home by default (no bottom search button).
- * - ★ + A-Z side rail: ★ jumps back to Favorites, letters open & persist All-Apps A-Z.
- * - Elastic pull-down-to-search on the center-to-left area (over icons & names) with auto keyboard.
+ * - Wide, full-vertical ★ + A-Z side rail: ★ jumps back to Favorites, letters open All-Apps A-Z.
+ * - True elastic rubber-band pull-and-release search in the center-left zone (only opens search
+ *   when released at full stretch) with auto keyboard.
  * - Silky spring & fade transitions throughout.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -141,6 +194,7 @@ fun LauncherScreen(
 
     var activeLetter by remember { mutableStateOf<Char?>(null) }
     var lastBubbleSymbol by remember { mutableStateOf(FAVORITES_STAR) }
+    var activeRailTouchYPx by remember { mutableFloatStateOf(0f) }
     var pendingAllAppsScrollIndex by remember { mutableStateOf<Int?>(null) }
 
     // Ensure the very first touch on an A-Z letter scrolls reliably as soon as All-Apps mounts
@@ -156,37 +210,88 @@ fun LauncherScreen(
     val railOnRight = prefs.alphabetSide == AlphabetSide.RIGHT
     val centeredList = prefs.listAlignment == ListAlignment.CENTER
 
+    val latestIsSearching by rememberUpdatedState(state.isSearching)
+    val latestIsBrowsingAllApps by rememberUpdatedState(state.isBrowsingAllApps)
+    val latestRailOnRight by rememberUpdatedState(railOnRight)
+
     fun openSearchWithHaptics() {
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         viewModel.onSearchToggle(true)
     }
 
-    // Center-to-left elastic pull-down-to-search (keeps the side edge reserved for ★ A-Z rail)
+    // Center-to-left elastic rubber-band pull-and-release search (excludes the wide 80dp alphabet zone)
     var containerWidthPx by remember { mutableIntStateOf(1) }
+    var containerHeightPx by remember { mutableIntStateOf(1) }
     var lastDownX by remember { mutableFloatStateOf(0f) }
-    var rawPullDownPx by remember { mutableFloatStateOf(0f) }
-    val pullTriggerPx = with(density) { 82.dp.toPx() }
-    val smoothPullDownPx by animateFloatAsState(
-        targetValue = rawPullDownPx,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "elasticPullDown",
+    var gestureStartedAtTop by remember { mutableStateOf(true) }
+    var isPointerDown by remember { mutableStateOf(false) }
+    var rawPullDragPx by remember { mutableFloatStateOf(0f) }
+    var isPullArmed by remember { mutableStateOf(false) }
+
+    val armDragDistancePx = with(density) { 145.dp.toPx() }
+    val maxVisualStretchPx = with(density) { 136.dp.toPx() }
+    val railExclusionPx = with(density) { (ALPHABET_TOUCH_WIDTH + 6.dp).toPx() }
+
+    val targetStretchPx = if (state.isSearching) {
+        0f
+    } else {
+        computeElasticPullStretch(
+            rawDragPx = rawPullDragPx,
+            armDistancePx = armDragDistancePx,
+            maxVisualStretchPx = maxVisualStretchPx,
+        )
+    }
+    val pullProgress = if (state.isSearching) {
+        0f
+    } else {
+        computePullProgress(rawPullDragPx, armDragDistancePx)
+    }
+
+    // Two-phase spring: tight responsive tracking while dragging, bouncy rubber-band rebound on release
+    val animatedStretchPx by animateFloatAsState(
+        targetValue = targetStretchPx,
+        animationSpec = if (isPointerDown && rawPullDragPx > 0f) {
+            spring(
+                dampingRatio = 0.86f,
+                stiffness = Spring.StiffnessHigh,
+            )
+        } else {
+            spring(
+                dampingRatio = 0.56f,
+                stiffness = 380f,
+            )
+        },
+        label = "elasticPullStretch",
     )
-    val pullProgress = (smoothPullDownPx / pullTriggerPx).coerceIn(0f, 1f)
+
+    fun handlePullRelease() {
+        if (rawPullDragPx <= 0f && !isPullArmed) return
+        val shouldOpenSearch = isPullArmed && !latestIsSearching
+        rawPullDragPx = 0f
+        isPullArmed = false
+        if (shouldOpenSearch) {
+            openSearchWithHaptics()
+        }
+    }
 
     val pullDownToSearchConnection = remember(
-        state.isSearching,
-        state.isBrowsingAllApps,
-        railOnRight,
-        pullTriggerPx,
+        armDragDistancePx,
+        railExclusionPx,
     ) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (rawPullDownPx > 0f && available.y < 0f) {
-                    val consumedY = (-rawPullDownPx).coerceAtLeast(available.y)
-                    rawPullDownPx = (rawPullDownPx + available.y).coerceAtLeast(0f)
+                if (rawPullDragPx > 0f && available.y < 0f) {
+                    val consumedY = (-rawPullDragPx).coerceAtLeast(available.y)
+                    rawPullDragPx = (rawPullDragPx + available.y).coerceAtLeast(0f)
+                    val nextArmed = updatePullArmedState(
+                        currentlyArmed = isPullArmed,
+                        rawDragPx = rawPullDragPx,
+                        armDistancePx = armDragDistancePx,
+                    )
+                    if (!nextArmed && isPullArmed) {
+                        isPullArmed = false
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
                     return Offset(0f, consumedY)
                 }
                 return Offset.Zero
@@ -197,35 +302,43 @@ fun LauncherScreen(
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
-                if (state.isSearching || source != NestedScrollSource.UserInput || available.y <= 0f) {
+                if (latestIsSearching || source != NestedScrollSource.UserInput || available.y <= 0f) {
                     return Offset.Zero
                 }
-                val activeList = if (state.isBrowsingAllApps) allAppsListState else favoritesListState
+                val activeList = if (latestIsBrowsingAllApps) allAppsListState else favoritesListState
                 val atTop = activeList.firstVisibleItemIndex == 0 &&
                     activeList.firstVisibleItemScrollOffset == 0
-                val inCenterLeftZone = if (railOnRight) {
-                    lastDownX <= containerWidthPx * 0.84f
+                val inSearchPullZone = if (latestRailOnRight) {
+                    lastDownX < (containerWidthPx - railExclusionPx)
                 } else {
-                    lastDownX >= containerWidthPx * 0.16f
+                    lastDownX > railExclusionPx
                 }
 
-                if (atTop && inCenterLeftZone) {
-                    rawPullDownPx = (rawPullDownPx + available.y * 0.65f).coerceAtMost(pullTriggerPx * 1.2f)
-                    if (rawPullDownPx >= pullTriggerPx) {
-                        rawPullDownPx = 0f
-                        openSearchWithHaptics()
+                if (gestureStartedAtTop && atTop && inSearchPullZone) {
+                    rawPullDragPx = (rawPullDragPx + available.y)
+                        .coerceAtMost(armDragDistancePx * 2.4f)
+                    val nextArmed = updatePullArmedState(
+                        currentlyArmed = isPullArmed,
+                        rawDragPx = rawPullDragPx,
+                        armDistancePx = armDragDistancePx,
+                    )
+                    if (nextArmed && !isPullArmed) {
+                        isPullArmed = true
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
+                    // Consume overscroll so native LazyColumn edge-stretch does not fight our rubber band
+                    return Offset(0f, available.y)
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                rawPullDownPx = 0f
+                handlePullRelease()
                 return Velocity.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                rawPullDownPx = 0f
+                handlePullRelease()
                 return Velocity.Zero
             }
         }
@@ -294,50 +407,63 @@ fun LauncherScreen(
                         .fillMaxWidth()
                         .onGloballyPositioned { coords ->
                             containerWidthPx = coords.size.width.coerceAtLeast(1)
+                            containerHeightPx = coords.size.height.coerceAtLeast(1)
                         }
                         .pointerInput(Unit) {
-                            // Observe initial X non-invasively without consuming taps/long-presses/scrolls
+                            // Observe touch-down zone, top-of-list status, and true finger release
+                            // non-invasively without consuming taps, long-presses, or scrolling
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 lastDownX = down.position.x
+                                isPointerDown = true
+                                val activeList = if (latestIsBrowsingAllApps) {
+                                    allAppsListState
+                                } else {
+                                    favoritesListState
+                                }
+                                gestureStartedAtTop = activeList.firstVisibleItemIndex == 0 &&
+                                    activeList.firstVisibleItemScrollOffset <= 4
+                                do {
+                                    val event = awaitPointerEvent(PointerEventPass.Final)
+                                } while (event.changes.any { it.pressed })
+                                isPointerDown = false
+                                handlePullRelease()
                             }
                         }
                         .nestedScroll(pullDownToSearchConnection),
                 ) {
                     val listStartPadding = when {
-                        centeredList -> 36.dp
+                        centeredList -> 42.dp
                         railOnRight -> 24.dp
-                        else -> 48.dp
+                        else -> 62.dp
                     }
                     val listEndPadding = when {
-                        centeredList -> 36.dp
-                        railOnRight -> 48.dp
+                        centeredList -> 42.dp
+                        railOnRight -> 62.dp
                         else -> 24.dp
                     }
                     val rowVerticalPad = prefs.listDensity.verticalPaddingDp.dp
 
-                    // Elastic pull-down search indicator floating smoothly from top
-                    if (pullProgress > 0.02f && !state.isSearching) {
-                        PullDownSearchIndicator(
-                            progress = pullProgress,
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 12.dp)
-                                .graphicsLayer {
-                                    translationY = smoothPullDownPx * 0.25f
-                                    val s = lerp(0.68f, 1.08f, pullProgress)
-                                    scaleX = s
-                                    scaleY = s
-                                    alpha = pullProgress
-                                },
+                    // Elastic rubber-band tether + morphing search capsule descending from top
+                    if (animatedStretchPx > 2f && !state.isSearching) {
+                        ElasticPullSearchIndicator(
+                            rawProgress = pullProgress,
+                            stretchPx = animatedStretchPx,
+                            maxStretchPx = maxVisualStretchPx,
+                            isArmed = isPullArmed,
+                            modifier = Modifier.align(Alignment.TopCenter),
                         )
                     }
 
                     // Smooth transition between Search Results, Favorites Home, and All-Apps A-Z
+                    val stretchFraction = (animatedStretchPx / maxVisualStretchPx).coerceIn(0f, 1f)
                     val contentModifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            translationY = if (!state.isSearching) smoothPullDownPx * 0.45f else 0f
+                            transformOrigin = TransformOrigin(0.5f, 0f)
+                            translationY = if (!state.isSearching) animatedStretchPx * 0.82f else 0f
+                            scaleY = if (!state.isSearching) 1f + stretchFraction * 0.045f else 1f
+                            scaleX = if (!state.isSearching) 1f - stretchFraction * 0.012f else 1f
                         }
 
                     AnimatedContent(
@@ -586,54 +712,75 @@ fun LauncherScreen(
                         }
                     }
 
-                    // Compact hidden-by-default ★ + A-Z rail (hidden while searching)
+                    // Wide, full-vertical hidden-by-default ★ + A-Z rail (hidden while searching)
                     if (!state.isSearching) {
                         AlphabetRail(
                             letters = state.availableLetters,
                             activeLetter = activeLetter,
                             alwaysVisible = prefs.alphabetAlwaysVisible,
                             isRightSide = railOnRight,
-                            onLetterSelected = { symbol ->
-                                activeLetter = symbol
-                                lastBubbleSymbol = symbol
-                                if (symbol == FAVORITES_STAR) {
-                                    pendingAllAppsScrollIndex = null
-                                    viewModel.setBrowsingAllApps(false)
-                                    scope.launch { favoritesListState.animateScrollToItem(0) }
-                                } else {
-                                    val targetIndex = state.letterToListIndex[symbol]
-                                    if (!state.isBrowsingAllApps) {
-                                        pendingAllAppsScrollIndex = targetIndex
-                                        viewModel.setBrowsingAllApps(true)
-                                    } else if (targetIndex != null) {
-                                        scope.launch { allAppsListState.scrollToItem(targetIndex) }
+                            onLetterSelected = { symbol, touchYPx ->
+                                activeRailTouchYPx = touchYPx
+                                if (symbol != activeLetter) {
+                                    activeLetter = symbol
+                                    lastBubbleSymbol = symbol
+                                    if (symbol == FAVORITES_STAR) {
+                                        pendingAllAppsScrollIndex = null
+                                        viewModel.setBrowsingAllApps(false)
+                                        scope.launch { favoritesListState.animateScrollToItem(0) }
+                                    } else {
+                                        val targetIndex = state.letterToListIndex[symbol]
+                                        if (!state.isBrowsingAllApps) {
+                                            pendingAllAppsScrollIndex = targetIndex
+                                            viewModel.setBrowsingAllApps(true)
+                                        } else if (targetIndex != null) {
+                                            scope.launch { allAppsListState.scrollToItem(targetIndex) }
+                                        }
                                     }
                                 }
                             },
                             onInteractionEnd = { activeLetter = null },
-                            modifier = Modifier
-                                .align(if (railOnRight) Alignment.CenterEnd else Alignment.CenterStart)
-                                .padding(horizontal = 4.dp),
+                            modifier = Modifier.align(
+                                if (railOnRight) Alignment.CenterEnd else Alignment.CenterStart,
+                            ),
+                        )
+
+                        val bubbleRadiusPx = with(density) { 34.dp.toPx() }
+                        val minBubbleTopPx = with(density) { 16.dp.toPx() }
+                        val maxBubbleTopPx = (containerHeightPx - bubbleRadiusPx * 2f - minBubbleTopPx)
+                            .coerceAtLeast(minBubbleTopPx)
+                        val targetBubbleTopPx = (activeRailTouchYPx - bubbleRadiusPx)
+                            .coerceIn(minBubbleTopPx, maxBubbleTopPx)
+                        val smoothBubbleTopPx by animateFloatAsState(
+                            targetValue = targetBubbleTopPx,
+                            animationSpec = spring(
+                                dampingRatio = 0.82f,
+                                stiffness = Spring.StiffnessMedium,
+                            ),
+                            label = "alphabetBubbleY",
                         )
 
                         Box(
                             modifier = Modifier
-                                .align(if (railOnRight) Alignment.CenterEnd else Alignment.CenterStart)
+                                .align(if (railOnRight) Alignment.TopEnd else Alignment.TopStart)
                                 .padding(
-                                    end = if (railOnRight) 58.dp else 0.dp,
-                                    start = if (railOnRight) 0.dp else 58.dp,
-                                ),
+                                    end = if (railOnRight) 68.dp else 0.dp,
+                                    start = if (railOnRight) 0.dp else 68.dp,
+                                )
+                                .graphicsLayer {
+                                    translationY = smoothBubbleTopPx
+                                },
                         ) {
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = activeLetter != null,
-                                enter = fadeIn(tween(130)) + scaleIn(
+                                enter = fadeIn(tween(110)) + scaleIn(
                                     initialScale = 0.72f,
                                     animationSpec = spring(
-                                        dampingRatio = 0.7f,
+                                        dampingRatio = 0.68f,
                                         stiffness = Spring.StiffnessMedium,
                                     ),
                                 ),
-                                exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.80f),
+                                exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.80f),
                             ) {
                                 AlphabetPreviewBubble(letter = lastBubbleSymbol)
                             }
@@ -707,33 +854,170 @@ private enum class HomeContentMode {
 }
 
 /**
- * Frosted elastic search badge descending smoothly from the top as the user pulls down.
+ * Elastic rubber-band tether + morphing Search capsule descending from the top edge
+ * as the user stretches downward. Arms visually with an accent glow + spring pop once
+ * stretched to full tension ("Solte para pesquisar").
  */
 @Composable
-private fun PullDownSearchIndicator(
-    progress: Float,
+private fun ElasticPullSearchIndicator(
+    rawProgress: Float,
+    stretchPx: Float,
+    maxStretchPx: Float,
+    isArmed: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalSolisPalette.current
-    val ready = progress >= 0.85f
-    Box(
-        modifier = modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(if (ready) palette.accent else palette.surface.copy(alpha = 0.84f))
-            .border(
-                width = 1.dp,
-                color = if (ready) palette.accent else palette.borderColor.copy(alpha = 0.6f),
-                shape = CircleShape,
-            ),
-        contentAlignment = Alignment.Center,
+    val density = LocalDensity.current
+
+    val visualFraction = (stretchPx / maxStretchPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+    val clampedProgress = rawProgress.coerceIn(0f, 1f)
+    val stretchDp = with(density) { stretchPx.toDp() }
+    val stemHeight = (stretchDp * 0.36f).coerceIn(0.dp, 46.dp)
+    val stemWidth = lerp(8.5f, 3.2f, visualFraction).dp
+
+    val containerColor by animateColorAsState(
+        targetValue = if (isArmed) palette.accent else palette.surface.copy(alpha = 0.88f),
+        animationSpec = tween(durationMillis = 160),
+        label = "elasticCapsuleBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isArmed) palette.accent else palette.borderColor.copy(alpha = 0.72f),
+        animationSpec = tween(durationMillis = 160),
+        label = "elasticCapsuleBorder",
+    )
+    val iconColor by animateColorAsState(
+        targetValue = if (isArmed) palette.onAccent else palette.accent,
+        animationSpec = tween(durationMillis = 160),
+        label = "elasticCapsuleIcon",
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (isArmed) palette.onAccent else palette.textPrimary,
+        animationSpec = tween(durationMillis = 160),
+        label = "elasticCapsuleText",
+    )
+    val armedPopScale by animateFloatAsState(
+        targetValue = if (isArmed) 1.07f else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.50f,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "elasticArmedPop",
+    )
+
+    val haloAlpha by animateFloatAsState(
+        targetValue = if (isArmed) 0.24f else 0f,
+        animationSpec = tween(durationMillis = 150),
+        label = "elasticHaloAlpha",
+    )
+    val capsuleAlpha = (visualFraction * 2.2f).coerceIn(0f, 1f)
+    val showLabel = clampedProgress >= 0.24f || isArmed
+    val pillShape = RoundedCornerShape(26.dp)
+
+    Column(
+        modifier = modifier.graphicsLayer { alpha = capsuleAlpha },
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            imageVector = Icons.Rounded.Search,
-            contentDescription = null,
-            tint = if (ready) palette.onAccent else palette.accent,
-            modifier = Modifier.size(22.dp),
-        )
+        // Elastic vertical tether elongating from top edge and thinning under tension
+        if (stemHeight > 1.dp) {
+            Box(
+                modifier = Modifier
+                    .width(stemWidth)
+                    .height(stemHeight)
+                    .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                (if (isArmed) palette.accent else palette.borderColor)
+                                    .copy(alpha = lerp(0.28f, 0.88f, visualFraction)),
+                            ),
+                        ),
+                    ),
+            )
+        }
+
+        // Subtle glowing halo + morphing elastic capsule
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    val baseScale = lerp(0.76f, 1f, visualFraction) * armedPopScale
+                    scaleX = baseScale
+                    scaleY = baseScale * (1f + visualFraction * 0.04f)
+                }
+                .clip(RoundedCornerShape(30.dp))
+                .background(palette.accent.copy(alpha = haloAlpha))
+                .padding(4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                modifier = Modifier
+                    .height(lerp(42f, 48f, visualFraction).dp)
+                    .clip(pillShape)
+                    .background(containerColor)
+                    .border(
+                        width = if (isArmed) 1.5.dp else 1.dp,
+                        color = borderColor,
+                        shape = pillShape,
+                    )
+                    .padding(horizontal = if (showLabel) 18.dp else 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                Box(
+                    modifier = Modifier.size(26.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val ringTrack = palette.borderColor.copy(alpha = 0.35f)
+                    val ringProgressColor = if (isArmed) palette.onAccent else palette.accent
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val strokePx = 2.2.dp.toPx()
+                        val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                        val topLeft = Offset(strokePx / 2f, strokePx / 2f)
+                        drawArc(
+                            color = ringTrack,
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                        )
+                        drawArc(
+                            color = ringProgressColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f * clampedProgress,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = iconColor,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .graphicsLayer {
+                                rotationZ = lerp(-28f, 0f, clampedProgress)
+                            },
+                    )
+                }
+
+                if (showLabel) {
+                    Text(
+                        text = if (isArmed) "Solte para buscar" else "Puxe para buscar",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 13.sp,
+                            fontWeight = if (isArmed) FontWeight.Bold else FontWeight.SemiBold,
+                        ),
+                        color = labelColor,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -776,7 +1060,7 @@ private fun EmptyFavoritesHintCard(
             )
         }
         Text(
-            text = "Deslize na borda lateral para abrir o alfabeto A–Z ou puxe para baixo aqui para buscar. Segure em qualquer app para fixá-lo nos favoritos.",
+            text = "Deslize na borda lateral para navegar pelo alfabeto ★ A–Z ou puxe até esticar e solte para buscar. Segure em qualquer app para fixá-lo nos favoritos.",
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 13.sp,
                 lineHeight = 19.sp,

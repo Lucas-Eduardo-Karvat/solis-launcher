@@ -63,4 +63,38 @@ class LauncherIndexTest {
         assertEquals(IconVisualStyle.LAWN_LINE, LauncherStylePreset.SOPHISTICATED.defaultIconStyle)
         assertTrue(LauncherFont.entries.size >= 5)
     }
+
+    @Test
+    fun `mapTouchYToAlphabetSymbol clamps top and bottom edge zones and maps slots accurately`() {
+        val letters = listOf(FAVORITES_STAR, 'A', 'M', 'Z')
+        // 4 items spanning y = 100..500 (100px per slot)
+        assertEquals(FAVORITES_STAR, mapTouchYToAlphabetSymbol(-20f, 100f, 400, letters))
+        assertEquals(FAVORITES_STAR, mapTouchYToAlphabetSymbol(140f, 100f, 400, letters))
+        assertEquals('A', mapTouchYToAlphabetSymbol(250f, 100f, 400, letters))
+        assertEquals('M', mapTouchYToAlphabetSymbol(350f, 100f, 400, letters))
+        assertEquals('Z', mapTouchYToAlphabetSymbol(490f, 100f, 400, letters))
+        assertEquals('Z', mapTouchYToAlphabetSymbol(850f, 100f, 400, letters))
+    }
+
+    @Test
+    fun `elastic pull physics stretches asymptotically and arms with hysteresis`() {
+        val armDist = 300f
+        val maxStretch = 280f
+
+        assertEquals(0f, computeElasticPullStretch(0f, armDist, maxStretch), 0.001f)
+        val halfStretch = computeElasticPullStretch(armDist * 0.5f, armDist, maxStretch)
+        val armedStretch = computeElasticPullStretch(armDist, armDist, maxStretch)
+        val overStretch = computeElasticPullStretch(armDist * 3f, armDist, maxStretch)
+
+        assertTrue(halfStretch > 0f && halfStretch < armedStretch)
+        assertTrue(armedStretch < overStretch && overStretch < maxStretch)
+
+        // Arming threshold and disarm hysteresis
+        assertFalse(updatePullArmedState(currentlyArmed = false, rawDragPx = armDist * 0.95f, armDistancePx = armDist))
+        assertTrue(updatePullArmedState(currentlyArmed = false, rawDragPx = armDist, armDistancePx = armDist))
+        // Stays armed inside hysteresis band (88% of armDistance)
+        assertTrue(updatePullArmedState(currentlyArmed = true, rawDragPx = armDist * 0.88f, armDistancePx = armDist))
+        // Disarms cleanly once pulled back below 82%
+        assertFalse(updatePullArmedState(currentlyArmed = true, rawDragPx = armDist * 0.80f, armDistancePx = armDist))
+    }
 }

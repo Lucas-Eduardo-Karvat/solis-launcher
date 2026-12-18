@@ -4,16 +4,17 @@ Um launcher Android minimalista, rápido e com visual profissional inspirado no 
 
 ---
 
-## Funcionalidades (v0.5.0)
+## Funcionalidades (v0.5.1)
 
 * **Tela Inicial Limpa Somente com Favoritos (Zero Botões de Busca):**
   * Ao abrir o launcher, aparecem apenas o **Relógio/Data** e seus **apps Favoritos** (sem botão de busca poluindo a tela).
   * Segurar no relógio ou na área vazia também abre o **Solis Studio** rapidamente.
-* **Barra Alfabética `★` + `A–Z` Compacta e Oculta por Padrão:**
-  * Deslize o dedo na borda lateral (direita por padrão, configurável) para revelar suavemente o alfabeto com uma **estrela `★` no topo**.
-  * Arrastar para qualquer letra (`#`, `A`..`Z`) abre a lista completa de apps já naquela letra e mantém aberta ao soltar o dedo; deslizar até a **`★`** (ou apertar Voltar / Home) retorna suavemente aos **Favoritos**.
-* **Pesquisa por Nome Puxando para Baixo (Área Centro-Esquerda):**
-  * Puxe para baixo em cima dos nomes/ícones dos apps favoritos (do centro até o canto esquerdo, sem conflitar com o alfabeto na borda) para ativar o indicador elástico e abrir automaticamente a barra de busca com o teclado pronto para digitar.
+* **Barra Alfabética `★` + `A–Z` Ampla, Vertical e Oculta por Padrão:**
+  * Faixa lateral generosa de **`80.dp` por toda a altura útil da tela** (direita por padrão, configurável) com resposta instantânea ao toque (zero atraso de arrasto) e cápsula visual mais larga (`46.dp`) que percorre a vertical da tela conforme necessário.
+  * A bolha de prévia acompanha suavemente a altura do dedo enquanto você desliza pelas letras; soltar mantém a lista A–Z aberta na letra escolhida e deslizar até a **`★`** (ou apertar Voltar / Home) retorna aos **Favoritos**.
+* **Pesquisa Elástica "Esticar e Soltar" (Área Centro-Esquerda):**
+  * Puxe para baixo sobre os nomes/ícones dos apps favoritos (excluindo a faixa alfabética lateral) para sentir a resistência elástica progressiva (*rubber-band*) com cabo de tensão no topo e cápsula animada (**`"Puxe para buscar"`** → **`"Solte para buscar"`** com feedback tátil).
+  * A busca + teclado só abrem quando você **solta o dedo após esticar até o final**; se soltar antes ou voltar para cima, a tela retorna com efeito de mola elástica sem abrir a busca.
 * **7 Wallpapers Exclusivos em Alta Resolução (`1080×2400` `.webp`) + Modo Transparente:**
   * Imagens otimizadas em `drawable-nodpi/` (~30–200 KB cada) com *scrim* calibrado para leitura perfeita em qualquer tema.
 * **Motor de Ícones Niagara Anycons + Pacote Open-Source `Lawnicons` Embutido (Apache 2.0):**
