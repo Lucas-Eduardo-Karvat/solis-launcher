@@ -64,6 +64,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,6 +100,7 @@ import com.lucas.solis.core.model.ListDensity
 import com.lucas.solis.core.model.TextSizeScale
 import com.lucas.solis.core.model.WallpaperStyle
 import com.lucas.solis.core.ui.AppIconImage
+import com.lucas.solis.core.ui.LocalSolisPalette
 import com.lucas.solis.core.ui.StyledAppIcon
 import com.lucas.solis.core.ui.WallpaperMiniPreview
 import com.lucas.solis.core.ui.resolveSolisPalette
@@ -149,6 +151,7 @@ fun SolisSettingsScreen(
     onShowClockChange: (Boolean) -> Unit,
     onUse24HourChange: (Boolean) -> Unit,
     onShowSearchIconChange: (Boolean) -> Unit,
+    onHomeFavoritesOnlyChange: (Boolean) -> Unit,
     onListAlignmentChange: (ListAlignment) -> Unit,
     onListDensityChange: (ListDensity) -> Unit,
     onRemoveFavorite: (AppInfo) -> Unit,
@@ -264,6 +267,7 @@ fun SolisSettingsScreen(
                     onShowClockChange = onShowClockChange,
                     onUse24HourChange = onUse24HourChange,
                     onShowSearchIconChange = onShowSearchIconChange,
+                    onHomeFavoritesOnlyChange = onHomeFavoritesOnlyChange,
                     onListAlignmentChange = onListAlignmentChange,
                     onListDensityChange = onListDensityChange,
                 )
@@ -625,167 +629,167 @@ private fun PhoneMockupSlide(
         }
     }
 
-    Box(
-        modifier = modifier
-            .clip(outerShape)
-            .background(Color(0xFF06080C))
-            .border(if (isApplied) 2.2.dp else 1.5.dp, frameBorder, outerShape)
-            .clickable(onClick = onClick)
-            .padding(5.dp),
-    ) {
+    CompositionLocalProvider(LocalSolisPalette provides previewPalette) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(screenShape),
+            modifier = modifier
+                .clip(outerShape)
+                .background(Color(0xFF06080C))
+                .border(if (isApplied) 2.2.dp else 1.5.dp, frameBorder, outerShape)
+                .clickable(onClick = onClick)
+                .padding(5.dp),
         ) {
-            // 1. Live Wallpaper Artwork
-            WallpaperMiniPreview(
-                wallpaperStyle = preset.defaultWallpaper,
-                modifier = Modifier.fillMaxSize(),
-            )
-
-            // 2. Miniature Phone Status Bar & Punch-hole Camera
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "22:45",
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = previewPalette.textPrimary.copy(alpha = 0.78f),
-                )
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF080A0F)),
-                )
-                Box(
-                    modifier = Modifier
-                        .width(14.dp)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(previewPalette.textPrimary.copy(alpha = 0.65f)),
-                )
-            }
-
-            // 3. Miniature Niagara-style Home Screen Content
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 14.dp, end = 22.dp, top = 32.dp, bottom = 14.dp),
+                    .clip(screenShape),
             ) {
-                Text(
-                    text = "22:45",
-                    fontFamily = previewFont,
-                    fontSize = 27.sp,
-                    fontWeight = if (previewPalette.isCartoon) FontWeight.Bold else FontWeight.Light,
-                    letterSpacing = (-0.8).sp,
-                    color = previewPalette.textPrimary,
-                )
-                Text(
-                    text = "Qui, 17 de dez",
-                    fontFamily = previewFont,
-                    fontSize = 9.5.sp,
-                    color = previewPalette.textSecondary,
+                // 1. Live High-Res WebP Wallpaper Artwork
+                WallpaperMiniPreview(
+                    wallpaperStyle = preset.defaultWallpaper,
+                    modifier = Modifier.fillMaxSize(),
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                // 2. Miniature Phone Status Bar & Punch-hole Camera
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "22:45",
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = previewPalette.textPrimary.copy(alpha = 0.78f),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF080A0F)),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(14.dp)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(previewPalette.textPrimary.copy(alpha = 0.65f)),
+                    )
+                }
 
-                Text(
-                    text = "FAVORITOS",
-                    fontFamily = previewFont,
-                    fontSize = 7.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    color = previewPalette.accent,
-                )
+                // 3. Miniature Niagara-style Home Screen Content
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 14.dp, end = 22.dp, top = 32.dp, bottom = 14.dp),
+                ) {
+                    Text(
+                        text = "22:45",
+                        fontFamily = previewFont,
+                        fontSize = 27.sp,
+                        fontWeight = FontWeight.Light,
+                        letterSpacing = (-0.8).sp,
+                        color = previewPalette.textPrimary,
+                    )
+                    Text(
+                        text = "Qui, 17 de dez",
+                        fontFamily = previewFont,
+                        fontSize = 9.5.sp,
+                        color = previewPalette.textSecondary,
+                    )
 
-                Spacer(modifier = Modifier.height(7.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    previewRows.forEach { app ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (preset.defaultIconStyle != IconVisualStyle.HIDDEN) {
-                                val realDrawable = getAppIcon(app.packageName)
-                                StyledAppIcon(
-                                    drawable = realDrawable,
-                                    fallbackVectorRes = if (realDrawable == null) CoreUiR.drawable.ic_solis_sun else null,
-                                    contentDescription = null,
-                                    iconStyle = preset.defaultIconStyle,
-                                    sizeDp = 21,
-                                    packageKey = app.packageName,
+                    Text(
+                        text = "FAVORITOS",
+                        fontFamily = previewFont,
+                        fontSize = 7.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        color = previewPalette.accent,
+                    )
+
+                    Spacer(modifier = Modifier.height(7.dp))
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        previewRows.forEach { app ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (preset.defaultIconStyle != IconVisualStyle.HIDDEN) {
+                                    StyledAppIcon(
+                                        drawable = getAppIcon(app.packageName),
+                                        contentDescription = null,
+                                        iconStyle = preset.defaultIconStyle,
+                                        sizeDp = 21,
+                                        packageKey = app.packageName,
+                                        label = app.label,
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
+                                Text(
+                                    text = app.label,
+                                    fontFamily = previewFont,
+                                    fontSize = 10.5.sp,
+                                    color = previewPalette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
                             }
-                            Text(
-                                text = app.label,
-                                fontFamily = previewFont,
-                                fontSize = 10.5.sp,
-                                fontWeight = if (previewPalette.isCartoon) FontWeight.Medium else FontWeight.Normal,
-                                color = previewPalette.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
                         }
+                    }
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    // Miniature bottom swipe-up search hint
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .width(42.dp)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(previewPalette.textPrimary.copy(alpha = 0.35f)),
+                    )
+                }
+
+                // 4. Miniature Compact A-Z Rail Hint on the Right Edge
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 5.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(previewPalette.surface.copy(alpha = 0.45f))
+                        .padding(horizontal = 3.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    listOf("A", "C", "G", "M", "S").forEach { letter ->
+                        Text(
+                            text = letter,
+                            fontSize = 6.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = previewPalette.textPrimary.copy(alpha = 0.72f),
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.weight(1f))
-
-                // Miniature home indicator bar
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .width(42.dp)
-                        .height(3.dp)
-                        .clip(CircleShape)
-                        .background(previewPalette.textPrimary.copy(alpha = 0.35f)),
-                )
-            }
-
-            // 4. Miniature Compact A-Z Rail Hint on the Right Edge
-            Column(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 5.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(previewPalette.surface.copy(alpha = 0.45f))
-                    .padding(horizontal = 3.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                listOf("A", "C", "G", "M", "S").forEach { letter ->
-                    Text(
-                        text = letter,
-                        fontSize = 6.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = previewPalette.textPrimary.copy(alpha = 0.72f),
-                    )
-                }
-            }
-
-            // 5. Applied check badge
-            if (isApplied) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 24.dp, end = 8.dp)
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(StudioColors.Accent),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = "Ativo",
-                        tint = StudioColors.OnAccent,
-                        modifier = Modifier.size(13.dp),
-                    )
+                // 5. Applied check badge
+                if (isApplied) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 24.dp, end = 8.dp)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(StudioColors.Accent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "Ativo",
+                            tint = StudioColors.OnAccent,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
                 }
             }
         }
@@ -910,21 +914,19 @@ private fun AppearanceStudioTab(
         item(key = "gallery_icons") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 StudioSectionHeader(
-                    title = "Estilo de Ícones",
-                    subtitle = "Glifos monocromáticos adaptativos, vidro fosco, pop 3D ou só texto",
+                    title = "Estilo de Ícones (Anycons)",
+                    subtitle = "Pacote vetorial Lawnicons embutido: traços puros, dots, stickers, pastel ou nativos",
                     modifier = Modifier.padding(horizontal = 18.dp),
                 )
+                val darkPreviewPalette = remember {
+                    resolveSolisPalette(LauncherStylePreset.SOLIS_HORIZON, WallpaperStyle.SOLIS_HORIZON)
+                }
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 18.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(IconVisualStyle.entries, key = { it.name }) { style ->
                         val selected = preferences.iconStyle == style
-                        val cardBg = if (style == IconVisualStyle.INK_OUTLINE || style == IconVisualStyle.CARTOON_STICKER) {
-                            Color(0xFFF6F2E8)
-                        } else {
-                            StudioColors.Surface
-                        }
                         val cardShape = RoundedCornerShape(16.dp)
 
                         Column(
@@ -933,52 +935,54 @@ private fun AppearanceStudioTab(
                                 .clickable { onIconStyleChange(style) },
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(114.dp)
-                                    .height(78.dp)
-                                    .clip(cardShape)
-                                    .background(cardBg)
-                                    .border(
-                                        width = if (selected) 2.2.dp else 1.dp,
-                                        color = if (selected) StudioColors.Accent else StudioColors.Border,
-                                        shape = cardShape,
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (style == IconVisualStyle.HIDDEN) {
-                                    Text(
-                                        text = "Aa",
-                                        fontFamily = studioFont,
-                                        fontSize = 22.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = StudioColors.TextPrimary,
-                                    )
-                                } else {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        if (previewIconApps.isNotEmpty()) {
-                                            previewIconApps.forEach { app ->
+                            CompositionLocalProvider(LocalSolisPalette provides darkPreviewPalette) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(114.dp)
+                                        .height(78.dp)
+                                        .clip(cardShape)
+                                        .background(StudioColors.Surface)
+                                        .border(
+                                            width = if (selected) 2.2.dp else 1.dp,
+                                            color = if (selected) StudioColors.Accent else StudioColors.Border,
+                                            shape = cardShape,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (style == IconVisualStyle.HIDDEN) {
+                                        Text(
+                                            text = "Aa",
+                                            fontFamily = studioFont,
+                                            fontSize = 22.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = StudioColors.TextPrimary,
+                                        )
+                                    } else {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            if (previewIconApps.isNotEmpty()) {
+                                                previewIconApps.forEach { app ->
+                                                    StyledAppIcon(
+                                                        drawable = getAppIcon(app.packageName),
+                                                        contentDescription = null,
+                                                        iconStyle = style,
+                                                        sizeDp = 34,
+                                                        packageKey = app.packageName,
+                                                        label = app.label,
+                                                    )
+                                                }
+                                            } else {
                                                 StyledAppIcon(
-                                                    drawable = getAppIcon(app.packageName),
+                                                    drawable = null,
                                                     fallbackVectorRes = CoreUiR.drawable.ic_solis_sun,
                                                     contentDescription = null,
                                                     iconStyle = style,
                                                     sizeDp = 34,
-                                                    packageKey = app.packageName,
+                                                    packageKey = "com.lucas.solis",
                                                 )
                                             }
-                                        } else {
-                                            StyledAppIcon(
-                                                drawable = null,
-                                                fallbackVectorRes = CoreUiR.drawable.ic_solis_sun,
-                                                contentDescription = null,
-                                                iconStyle = style,
-                                                sizeDp = 34,
-                                                packageKey = style.name,
-                                            )
                                         }
                                     }
                                 }
@@ -1104,6 +1108,7 @@ private fun LayoutStudioTab(
     onShowClockChange: (Boolean) -> Unit,
     onUse24HourChange: (Boolean) -> Unit,
     onShowSearchIconChange: (Boolean) -> Unit,
+    onHomeFavoritesOnlyChange: (Boolean) -> Unit,
     onListAlignmentChange: (ListAlignment) -> Unit,
     onListDensityChange: (ListDensity) -> Unit,
 ) {
@@ -1173,15 +1178,25 @@ private fun LayoutStudioTab(
             StudioCard {
                 StudioCardTitleRow(
                     icon = Icons.Rounded.Search,
-                    title = "Busca & Gestos",
-                    subtitle = "Puxe a lista para baixo no topo para abrir a busca instantânea",
+                    title = "Busca & Gesto de Puxar para Cima",
+                    subtitle = "Puxe para cima na tela inicial para abrir a busca e o teclado automaticamente",
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 StudioSwitchRow(
                     title = "Mostrar lupa no topo",
-                    subtitle = "Desative para uma tela inicial 100% limpa usando apenas o gesto",
+                    subtitle = "Opcional — o gesto de puxar para cima já abre a pesquisa sozinho",
                     checked = preferences.showSearchIcon,
                     onCheckedChange = onShowSearchIconChange,
+                )
+                HorizontalDivider(
+                    color = StudioColors.Border,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+                StudioSwitchRow(
+                    title = "Modo Home Niagara (Só Favoritos)",
+                    subtitle = "Exibe apenas seus favoritos na tela inicial; deslize na borda A–Z para ver todos os apps",
+                    checked = preferences.homeFavoritesOnly,
+                    onCheckedChange = onHomeFavoritesOnlyChange,
                 )
             }
         }

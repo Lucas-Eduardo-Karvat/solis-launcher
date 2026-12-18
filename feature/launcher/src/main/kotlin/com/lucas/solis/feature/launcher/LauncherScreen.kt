@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
@@ -73,8 +75,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,13 +95,14 @@ import com.lucas.solis.core.ui.LocalSolisPalette
 import com.lucas.solis.core.ui.SolisClockHeader
 import com.lucas.solis.core.ui.SolisWallpaperBackground
 import com.lucas.solis.core.ui.StyledAppIcon
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.lucas.solis.core.ui.R as CoreUiR
 
 /**
- * Main Niagara-inspired home screen for Solis Launcher with 8 art-directed style suites,
- * compact hidden-by-default A-Z rail, pull-down search, modern bottom-sheet actions,
- * and the dedicated "Solis Launcher" Studio entry at the bottom of the app list.
+ * Main Niagara-inspired home screen for Solis Launcher with 8 bespoke WebP style suites,
+ * open-source Lawnicons Anycons engine, compact hidden-by-default A-Z rail,
+ * automatic swipe-up-to-search gesture, and the dedicated "Solis Launcher" Studio entry.
  */
 @Composable
 fun LauncherScreen(
@@ -110,35 +115,43 @@ fun LauncherScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
     var activeLetter by remember { mutableStateOf<Char?>(null) }
 
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
     val railOnRight = prefs.alphabetSide == AlphabetSide.RIGHT
     val centeredList = prefs.listAlignment == ListAlignment.CENTER
 
-    // Pull-down gesture at the top of the app list opens Search
-    val pullThresholdPx = with(LocalDensity.current) { 110.dp.toPx() }
-    var pullAccumulator by remember { mutableFloatStateOf(0f) }
-    val pullToSearchConnection = remember(listState, pullThresholdPx) {
+    fun openSearchWithHaptics() {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        viewModel.onSearchToggle(true)
+    }
+
+    // Pull-up overscroll gesture: unconsumed upward pull (at end of list OR anywhere when list fits
+    // on one screen in Niagara Favorites-only mode) automatically opens the Search bar & keyboard!
+    val upwardPullThresholdPx = with(density) { 75.dp.toPx() }
+    var upwardPullAccumulator by remember { mutableFloatStateOf(0f) }
+    val pullUpToSearchConnection = remember(upwardPullThresholdPx) {
         object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val atTop = listState.firstVisibleItemIndex == 0 &&
-                    listState.firstVisibleItemScrollOffset == 0
-                if (source == NestedScrollSource.UserInput && atTop && available.y > 0f) {
-                    pullAccumulator += available.y
-                    if (pullAccumulator >= pullThresholdPx) {
-                        pullAccumulator = 0f
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.onSearchToggle(true)
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && available.y < 0f) {
+                    upwardPullAccumulator += -available.y
+                    if (upwardPullAccumulator >= upwardPullThresholdPx) {
+                        upwardPullAccumulator = 0f
+                        openSearchWithHaptics()
                     }
-                } else if (available.y < 0f) {
-                    pullAccumulator = 0f
+                } else if (available.y > 0f || consumed.y > 0f) {
+                    upwardPullAccumulator = 0f
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                pullAccumulator = 0f
+                upwardPullAccumulator = 0f
                 return Velocity.Zero
             }
         }
@@ -148,8 +161,11 @@ fun LauncherScreen(
         (state.favorites + state.visibleApps).distinctBy { it.packageName }.take(6)
     }
 
+    // In pure Niagara Favorites-only mode, show the full A-Z list whenever scrubbing the A-Z rail.
+    val showAllAppsOnHome = !prefs.homeFavoritesOnly || activeLetter != null
+
     Box(modifier = modifier.fillMaxSize()) {
-        // Edge-to-edge wallpaper background
+        // Edge-to-edge high-res WebP wallpaper background
         SolisWallpaperBackground(
             wallpaperStyle = prefs.wallpaperStyle,
             modifier = Modifier.fillMaxSize(),
@@ -161,7 +177,7 @@ fun LauncherScreen(
                 .padding(safePadding),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Top area: Search bar when active, or optional Search button (no Settings gear!)
+                // Top area: Search bar when active, or optional Search button (hidden by default)
                 if (state.isSearching) {
                     SearchBarRow(
                         query = state.searchQuery,
@@ -176,7 +192,7 @@ fun LauncherScreen(
                             .padding(horizontal = 16.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        IconButton(onClick = { viewModel.onSearchToggle(true) }) {
+                        IconButton(onClick = ::openSearchWithHaptics) {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = "Buscar apps",
@@ -186,12 +202,12 @@ fun LauncherScreen(
                     }
                 }
 
-                // Main content area: list + compact A-Z rail
+                // Main content area: list + compact A-Z rail + bottom swipe-up-to-search zone
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .nestedScroll(pullToSearchConnection),
+                        .nestedScroll(pullUpToSearchConnection),
                 ) {
                     val listStartPadding = when {
                         centeredList -> 36.dp
@@ -245,18 +261,21 @@ fun LauncherScreen(
                             }
                         }
                     } else {
+                        val clockSwipeThresholdPx = with(density) { 48.dp.toPx() }
+
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
                                 start = listStartPadding,
                                 end = listEndPadding,
-                                top = 8.dp,
-                                bottom = 52.dp,
+                                top = if (prefs.showSearchIcon) 8.dp else 28.dp,
+                                bottom = 84.dp,
                             ),
                         ) {
                             if (prefs.showClock) {
                                 item(key = "clock_header") {
+                                    var clockDragY by remember { mutableFloatStateOf(0f) }
                                     SolisClockHeader(
                                         use24HourFormat = prefs.use24HourFormat,
                                         horizontalAlignment = if (centeredList) {
@@ -266,7 +285,21 @@ fun LauncherScreen(
                                         },
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(top = 12.dp, bottom = 28.dp),
+                                            .pointerInput(clockSwipeThresholdPx) {
+                                                detectVerticalDragGestures(
+                                                    onDragStart = { clockDragY = 0f },
+                                                    onDragEnd = { clockDragY = 0f },
+                                                    onDragCancel = { clockDragY = 0f },
+                                                    onVerticalDrag = { _, dragAmount ->
+                                                        clockDragY += dragAmount
+                                                        if (clockDragY <= -clockSwipeThresholdPx) {
+                                                            clockDragY = 0f
+                                                            openSearchWithHaptics()
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                            .padding(top = 8.dp, bottom = 28.dp),
                                     )
                                 }
                             }
@@ -294,22 +327,17 @@ fun LauncherScreen(
                                         onLongClick = { viewModel.onAppLongClick(app) },
                                     )
                                 }
-                            }
-
-                            var currentLetter: Char? = null
-                            for (app in state.visibleApps) {
-                                if (app.indexLetter != currentLetter) {
-                                    currentLetter = app.indexLetter
-                                    val headerChar = currentLetter
-                                    item(key = "header_$headerChar") {
-                                        SectionHeader(
-                                            title = headerChar.toString(),
-                                            centered = centeredList,
-                                            modifier = Modifier.padding(top = 16.dp),
-                                        )
-                                    }
+                            } else if (!showAllAppsOnHome) {
+                                item(key = "suggested_header") {
+                                    SectionHeader(
+                                        title = "PRINCIPAIS",
+                                        centered = centeredList,
+                                    )
                                 }
-                                item(key = "app_${app.componentKey}") {
+                                items(
+                                    items = state.visibleApps.take(5),
+                                    key = { "sug_${it.componentKey}" },
+                                ) { app ->
                                     AppListRow(
                                         label = app.label,
                                         packageKey = app.packageName,
@@ -324,7 +352,37 @@ fun LauncherScreen(
                                 }
                             }
 
-                            // Dedicated "Solis Launcher" entry at the very end of the app list
+                            if (showAllAppsOnHome) {
+                                var currentLetter: Char? = null
+                                for (app in state.visibleApps) {
+                                    if (app.indexLetter != currentLetter) {
+                                        currentLetter = app.indexLetter
+                                        val headerChar = currentLetter
+                                        item(key = "header_$headerChar") {
+                                            SectionHeader(
+                                                title = headerChar.toString(),
+                                                centered = centeredList,
+                                                modifier = Modifier.padding(top = 16.dp),
+                                            )
+                                        }
+                                    }
+                                    item(key = "app_${app.componentKey}") {
+                                        AppListRow(
+                                            label = app.label,
+                                            packageKey = app.packageName,
+                                            icon = viewModel.getAppIcon(app.packageName),
+                                            iconStyle = prefs.iconStyle,
+                                            iconSizeDp = prefs.iconSizeScale.sizeDp,
+                                            verticalPadding = rowVerticalPad,
+                                            centered = centeredList,
+                                            onClick = { viewModel.onAppClick(app) },
+                                            onLongClick = { viewModel.onAppLongClick(app) },
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Dedicated "Solis Launcher" Studio entry at the very end of the app list
                             item(key = "solis_section_header") {
                                 SectionHeader(
                                     title = "SOLIS",
@@ -343,6 +401,7 @@ fun LauncherScreen(
                             }
                         }
 
+                        // Compact hidden-by-default A-Z rail
                         AlphabetRail(
                             letters = state.availableLetters,
                             activeLetter = activeLetter,
@@ -380,6 +439,16 @@ fun LauncherScreen(
                                 }
                             }
                         }
+
+                        // Dedicated bottom swipe-up-to-search gesture strip & subtle Niagara search pill
+                        if (!state.isSearching) {
+                            BottomSwipeUpSearchZone(
+                                onTriggerSearch = ::openSearchWithHaptics,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }
@@ -408,6 +477,7 @@ fun LauncherScreen(
                 onShowClockChange = viewModel::setShowClock,
                 onUse24HourChange = viewModel::setUse24HourFormat,
                 onShowSearchIconChange = viewModel::setShowSearchIcon,
+                onHomeFavoritesOnlyChange = viewModel::setHomeFavoritesOnly,
                 onListAlignmentChange = viewModel::setListAlignment,
                 onListDensityChange = viewModel::setListDensity,
                 onRemoveFavorite = viewModel::toggleFavorite,
@@ -433,6 +503,65 @@ fun LauncherScreen(
             onUninstall = { viewModel.uninstallApp(app) },
             onDismiss = viewModel::dismissAppMenu,
         )
+    }
+}
+
+/**
+ * Unobtrusive bottom swipe-up gesture strip: dragging upward (or tapping) immediately
+ * launches the Search bar and brings up the keyboard.
+ */
+@Composable
+private fun BottomSwipeUpSearchZone(
+    onTriggerSearch: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalSolisPalette.current
+    val swipeThresholdPx = with(LocalDensity.current) { 26.dp.toPx() }
+    var dragAccumulator by remember { mutableFloatStateOf(0f) }
+
+    Box(
+        modifier = modifier
+            .height(54.dp)
+            .pointerInput(swipeThresholdPx) {
+                detectVerticalDragGestures(
+                    onDragStart = { dragAccumulator = 0f },
+                    onDragEnd = { dragAccumulator = 0f },
+                    onDragCancel = { dragAccumulator = 0f },
+                    onVerticalDrag = { change, dragAmount ->
+                        change.consume()
+                        dragAccumulator += dragAmount
+                        if (dragAccumulator <= -swipeThresholdPx) {
+                            dragAccumulator = 0f
+                            onTriggerSearch()
+                        }
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        val pillShape = RoundedCornerShape(20.dp)
+        Row(
+            modifier = Modifier
+                .clip(pillShape)
+                .background(palette.surface.copy(alpha = 0.48f))
+                .border(0.75.dp, palette.borderColor.copy(alpha = 0.45f), pillShape)
+                .clickable(onClick = onTriggerSearch)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowUp,
+                contentDescription = null,
+                tint = palette.textSecondary.copy(alpha = 0.85f),
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                text = "Buscar",
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                color = palette.textSecondary.copy(alpha = 0.90f),
+            )
+        }
     }
 }
 
@@ -473,6 +602,7 @@ private fun SolisBottomEntryRow(
                     iconStyle = iconStyle,
                     sizeDp = iconSizeDp,
                     packageKey = "com.lucas.solis",
+                    label = "Solis Launcher",
                 )
                 Spacer(modifier = Modifier.width(15.dp))
             }
@@ -520,8 +650,12 @@ private fun SearchBarRow(
 ) {
     val palette = LocalSolisPalette.current
     val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
+        delay(60)
+        keyboardController?.show()
     }
 
     OutlinedTextField(
@@ -537,7 +671,10 @@ private fun SearchBarRow(
             )
         },
         trailingIcon = {
-            IconButton(onClick = onClose) {
+            IconButton(onClick = {
+                keyboardController?.hide()
+                onClose()
+            }) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = "Fechar busca",
@@ -551,14 +688,14 @@ private fun SearchBarRow(
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = palette.surface,
             unfocusedContainerColor = palette.surface,
-            focusedBorderColor = if (palette.isCartoon) palette.borderColor else palette.accent,
+            focusedBorderColor = palette.accent,
             unfocusedBorderColor = palette.borderColor,
             focusedTextColor = palette.textPrimary,
             unfocusedTextColor = palette.textPrimary,
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .padding(horizontal = 20.dp, vertical = 10.dp)
             .focusRequester(focusRequester),
     )
 }
@@ -631,6 +768,7 @@ private fun AppListRow(
                 iconStyle = iconStyle,
                 sizeDp = iconSizeDp,
                 packageKey = packageKey,
+                label = label,
             )
             Spacer(modifier = Modifier.width(15.dp))
         }
@@ -682,7 +820,6 @@ private fun AppContextBottomSheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
         ) {
-            // App Identity Header
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StyledAppIcon(
                     drawable = icon,
@@ -690,6 +827,7 @@ private fun AppContextBottomSheet(
                     iconStyle = if (iconStyle == IconVisualStyle.HIDDEN) IconVisualStyle.ORIGINAL else iconStyle,
                     sizeDp = 44,
                     packageKey = app.packageName,
+                    label = app.label,
                 )
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -713,7 +851,6 @@ private fun AppContextBottomSheet(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // 2x2 Action Tiles Grid
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

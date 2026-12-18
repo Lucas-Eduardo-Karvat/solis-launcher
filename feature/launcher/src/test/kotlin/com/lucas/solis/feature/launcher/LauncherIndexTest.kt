@@ -59,25 +59,22 @@ class LauncherIndexTest {
     }
 
     @Test
-    fun `default preferences hide alphabet rail by default and ship eight curated style suites`() {
+    fun `default preferences hide alphabet rail and ship eight Niagara-inspired suites`() {
         val defaults = LauncherPreferences()
         assertFalse(defaults.alphabetAlwaysVisible)
+        assertFalse(defaults.showSearchIcon)
+        assertFalse(defaults.homeFavoritesOnly)
+
         assertEquals(8, LauncherStylePreset.entries.size)
         assertEquals(8, WallpaperStyle.entries.size)
-        assertEquals(9, IconVisualStyle.entries.size)
+        assertEquals(7, IconVisualStyle.entries.size)
 
-        assertEquals(WallpaperStyle.SOLIS_HORIZON, LauncherStylePreset.SOLIS_HORIZON.defaultWallpaper)
+        assertEquals(IconVisualStyle.LAWN_LINE, LauncherStylePreset.NATURE.defaultIconStyle)
+        assertEquals(IconVisualStyle.NIAGARA_DOTS, LauncherStylePreset.MINIMAL_BW.defaultIconStyle)
+        assertEquals(IconVisualStyle.SOFT_STICKER, LauncherStylePreset.CARTOON.defaultIconStyle)
+        assertEquals(IconVisualStyle.PASTEL_TONAL, LauncherStylePreset.COLORFUL.defaultIconStyle)
         assertEquals(IconVisualStyle.FROSTED_GLASS, LauncherStylePreset.SOLIS_HORIZON.defaultIconStyle)
-
-        assertEquals(WallpaperStyle.ALABASTER_PAPER, LauncherStylePreset.ALABASTER_PAPER.defaultWallpaper)
-        assertEquals(IconVisualStyle.INK_OUTLINE, LauncherStylePreset.ALABASTER_PAPER.defaultIconStyle)
-
-        assertEquals(WallpaperStyle.CARTOON_SKY, LauncherStylePreset.CARTOON.defaultWallpaper)
-        assertEquals(LauncherFont.FREDOKA, LauncherStylePreset.CARTOON.defaultFont)
-        assertEquals(IconVisualStyle.CARTOON_STICKER, LauncherStylePreset.CARTOON.defaultIconStyle)
-
-        assertEquals(WallpaperStyle.SOPHISTICATED_NOIR, LauncherStylePreset.SOPHISTICATED.defaultWallpaper)
-        assertEquals(LauncherFont.PLAYFAIR_SERIF, LauncherStylePreset.SOPHISTICATED.defaultFont)
+        assertEquals(IconVisualStyle.LAWN_LINE, LauncherStylePreset.SOPHISTICATED.defaultIconStyle)
         assertTrue(LauncherFont.entries.size >= 5)
     }
 }

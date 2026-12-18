@@ -203,6 +203,10 @@ class LauncherViewModel(
         viewModelScope.launch { repository.setShowSearchIcon(show) }
     }
 
+    fun setHomeFavoritesOnly(favoritesOnly: Boolean) {
+        viewModelScope.launch { repository.setHomeFavoritesOnly(favoritesOnly) }
+    }
+
     fun setShowClock(show: Boolean) {
         viewModelScope.launch { repository.setShowClock(show) }
     }
