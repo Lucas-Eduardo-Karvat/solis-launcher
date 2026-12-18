@@ -93,6 +93,22 @@ class LauncherIndexTest {
     }
 
     @Test
+    fun `computeAlphabetWaveFactor forms smooth symmetric bell curve around touch Y`() {
+        val sigma = 150f
+        assertEquals(0f, computeAlphabetWaveFactor(500f, 500f, sigma, waveStrength = 0f), 0.001f)
+
+        val peak = computeAlphabetWaveFactor(500f, 500f, sigma, waveStrength = 1f)
+        val nearUp = computeAlphabetWaveFactor(400f, 500f, sigma, waveStrength = 1f)
+        val nearDown = computeAlphabetWaveFactor(600f, 500f, sigma, waveStrength = 1f)
+        val far = computeAlphabetWaveFactor(900f, 500f, sigma, waveStrength = 1f)
+
+        assertEquals(1f, peak, 0.001f)
+        assertEquals(nearUp, nearDown, 0.001f)
+        assertTrue(nearUp in 0.5f..0.95f)
+        assertTrue(far < 0.1f && far >= 0f)
+    }
+
+    @Test
     fun `elastic pull physics stretches asymptotically and arms with hysteresis`() {
         val armDist = 300f
         val maxStretch = 280f

@@ -674,8 +674,8 @@ fun LauncherScreen(
                             modifier = Modifier
                                 .align(if (railOnRight) Alignment.CenterEnd else Alignment.CenterStart)
                                 .padding(
-                                    end = if (railOnRight) 58.dp else 0.dp,
-                                    start = if (railOnRight) 0.dp else 58.dp,
+                                    end = if (railOnRight) 84.dp else 0.dp,
+                                    start = if (railOnRight) 0.dp else 84.dp,
                                 ),
                         ) {
                             androidx.compose.animation.AnimatedVisibility(
