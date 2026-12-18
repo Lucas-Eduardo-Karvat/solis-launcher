@@ -29,7 +29,6 @@ class LauncherIndexTest {
             AppInfo("pkg.c1", "Act", "Calendar"),
         )
 
-        // Clock(0), FavHeader(1), Fav1(2), Fav2(3) -> 'A' header at 4, Alpha at 5, Amazon at 6, 'C' header at 7
         val (letters, indexMap) = LauncherViewModel.buildAlphabetIndex(
             showClock = true,
             favoritesCount = 2,
@@ -48,7 +47,6 @@ class LauncherIndexTest {
             AppInfo("pkg.d1", "Act", "Drive"),
         )
 
-        // No clock, no favorites -> 'B' header at 0, Browser at 1, 'D' header at 2
         val (letters, indexMap) = LauncherViewModel.buildAlphabetIndex(
             showClock = false,
             favoritesCount = 0,
@@ -61,10 +59,18 @@ class LauncherIndexTest {
     }
 
     @Test
-    fun `default preferences hide alphabet rail by default and ship six style presets`() {
+    fun `default preferences hide alphabet rail by default and ship eight curated style suites`() {
         val defaults = LauncherPreferences()
         assertFalse(defaults.alphabetAlwaysVisible)
-        assertTrue(LauncherStylePreset.entries.size >= 6)
+        assertEquals(8, LauncherStylePreset.entries.size)
+        assertEquals(8, WallpaperStyle.entries.size)
+        assertEquals(9, IconVisualStyle.entries.size)
+
+        assertEquals(WallpaperStyle.SOLIS_HORIZON, LauncherStylePreset.SOLIS_HORIZON.defaultWallpaper)
+        assertEquals(IconVisualStyle.FROSTED_GLASS, LauncherStylePreset.SOLIS_HORIZON.defaultIconStyle)
+
+        assertEquals(WallpaperStyle.ALABASTER_PAPER, LauncherStylePreset.ALABASTER_PAPER.defaultWallpaper)
+        assertEquals(IconVisualStyle.INK_OUTLINE, LauncherStylePreset.ALABASTER_PAPER.defaultIconStyle)
 
         assertEquals(WallpaperStyle.CARTOON_SKY, LauncherStylePreset.CARTOON.defaultWallpaper)
         assertEquals(LauncherFont.FREDOKA, LauncherStylePreset.CARTOON.defaultFont)
@@ -72,5 +78,6 @@ class LauncherIndexTest {
 
         assertEquals(WallpaperStyle.SOPHISTICATED_NOIR, LauncherStylePreset.SOPHISTICATED.defaultWallpaper)
         assertEquals(LauncherFont.PLAYFAIR_SERIF, LauncherStylePreset.SOPHISTICATED.defaultFont)
+        assertTrue(LauncherFont.entries.size >= 5)
     }
 }

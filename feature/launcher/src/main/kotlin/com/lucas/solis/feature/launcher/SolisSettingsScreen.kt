@@ -1,7 +1,11 @@
 package com.lucas.solis.feature.launcher
 
 import android.content.Intent
+import android.graphics.drawable.Drawable
 import android.provider.Settings
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,13 +13,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,33 +28,65 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AppInfo
 import com.lucas.solis.core.model.IconSizeScale
@@ -62,23 +98,46 @@ import com.lucas.solis.core.model.ListAlignment
 import com.lucas.solis.core.model.ListDensity
 import com.lucas.solis.core.model.TextSizeScale
 import com.lucas.solis.core.model.WallpaperStyle
-import com.lucas.solis.core.ui.LocalSolisPalette
+import com.lucas.solis.core.ui.AppIconImage
 import com.lucas.solis.core.ui.StyledAppIcon
 import com.lucas.solis.core.ui.WallpaperMiniPreview
 import com.lucas.solis.core.ui.resolveSolisPalette
 import com.lucas.solis.core.ui.toFontFamily
+import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 import com.lucas.solis.core.ui.R as CoreUiR
 
+private object StudioColors {
+    val Bg = Color(0xFF0A0C10)
+    val Surface = Color(0xFF131720)
+    val SurfaceHigh = Color(0xFF1B2130)
+    val Border = Color(0xFF232B3D)
+    val TextPrimary = Color(0xFFF8FAFC)
+    val TextSecondary = Color(0xFF94A3B8)
+    val Accent = Color(0xFFFFB84D)
+    val OnAccent = Color(0xFF1F1300)
+    val Success = Color(0xFF34D399)
+    val Danger = Color(0xFFF87171)
+}
+
+private enum class StudioTab(val label: String, val icon: ImageVector) {
+    STYLES("Estilos", Icons.Rounded.AutoAwesome),
+    APPEARANCE("Aparência", Icons.Rounded.Palette),
+    LAYOUT("Layout", Icons.Rounded.Tune),
+    APPS("Apps", Icons.Rounded.Apps),
+}
+
 /**
- * Full-screen Solis Launcher customization and configuration experience,
- * opened via the dedicated "Solis Launcher" entry at the end of the app list.
+ * Professional full-screen Solis Studio experience featuring an interactive phone-mockup
+ * slide carousel for visual styles and categorized customization tabs.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SolisSettingsScreen(
     preferences: LauncherPreferences,
+    sampleApps: List<AppInfo>,
     favorites: List<AppInfo>,
     hiddenApps: List<AppInfo>,
+    getAppIcon: (String) -> Drawable?,
     onApplyPreset: (LauncherStylePreset) -> Unit,
     onWallpaperChange: (WallpaperStyle) -> Unit,
     onIconStyleChange: (IconVisualStyle) -> Unit,
@@ -98,443 +157,1279 @@ fun SolisSettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val palette = LocalSolisPalette.current
+    var selectedTabIndex by remember { mutableIntStateOf(0) }
+    var showResetConfirm by remember { mutableStateOf(false) }
+    val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(palette.surface.copy(alpha = 0.96f))
-            .padding(safePadding),
+            .background(StudioColors.Bg)
+            .padding(top = safePadding.calculateTopPadding()),
     ) {
-        // Top Header Bar
+        // Sleek Studio Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(StudioColors.Surface)
+                    .border(1.dp, StudioColors.Border, CircleShape)
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Voltar",
-                    tint = palette.textPrimary,
+                    contentDescription = "Voltar para a tela inicial",
+                    tint = StudioColors.TextPrimary,
+                    modifier = Modifier.size(20.dp),
                 )
             }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
             Image(
                 painter = painterResource(id = CoreUiR.drawable.ic_solis_sun),
-                contentDescription = "Solis Launcher",
-                modifier = Modifier.size(30.dp),
+                contentDescription = "Solis",
+                modifier = Modifier.size(26.dp),
             )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = "Solis Launcher",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = palette.textPrimary,
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Solis Studio",
+                fontFamily = studioFont,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = StudioColors.TextPrimary,
+                modifier = Modifier.weight(1f),
+            )
+
+            // Active theme status chip
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(StudioColors.Surface)
+                    .border(1.dp, StudioColors.Border, RoundedCornerShape(20.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(StudioColors.Accent),
                 )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Estilos, aparência e configurações",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textSecondary,
+                    text = preferences.stylePreset.displayName,
+                    fontFamily = studioFont,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = StudioColors.TextSecondary,
+                    maxLines = 1,
                 )
             }
         }
 
-        HorizontalDivider(color = palette.borderColor.copy(alpha = 0.35f))
+        // Main Tab Content Area
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when (StudioTab.entries[selectedTabIndex]) {
+                StudioTab.STYLES -> StylesSlideTab(
+                    preferences = preferences,
+                    sampleApps = sampleApps,
+                    getAppIcon = getAppIcon,
+                    onApplyPreset = onApplyPreset,
+                )
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+                StudioTab.APPEARANCE -> AppearanceStudioTab(
+                    preferences = preferences,
+                    sampleApps = sampleApps,
+                    getAppIcon = getAppIcon,
+                    onWallpaperChange = onWallpaperChange,
+                    onIconStyleChange = onIconStyleChange,
+                    onFontChange = onFontChange,
+                    onTextSizeChange = onTextSizeChange,
+                    onIconSizeChange = onIconSizeChange,
+                )
+
+                StudioTab.LAYOUT -> LayoutStudioTab(
+                    preferences = preferences,
+                    onAlphabetAlwaysVisibleChange = onAlphabetAlwaysVisibleChange,
+                    onAlphabetSideChange = onAlphabetSideChange,
+                    onShowClockChange = onShowClockChange,
+                    onUse24HourChange = onUse24HourChange,
+                    onShowSearchIconChange = onShowSearchIconChange,
+                    onListAlignmentChange = onListAlignmentChange,
+                    onListDensityChange = onListDensityChange,
+                )
+
+                StudioTab.APPS -> AppsSystemStudioTab(
+                    favorites = favorites,
+                    hiddenApps = hiddenApps,
+                    getAppIcon = getAppIcon,
+                    onRemoveFavorite = onRemoveFavorite,
+                    onUnhideApp = onUnhideApp,
+                    onRequestReset = { showResetConfirm = true },
+                )
+            }
+        }
+
+        // Bottom Studio Navigation Bar
+        HorizontalDivider(color = StudioColors.Border, thickness = 0.8.dp)
+        NavigationBar(
+            containerColor = StudioColors.Surface,
+            tonalElevation = 0.dp,
         ) {
-            // 1. Style Suites Grid (6 Complete Presets)
-            item(key = "section_presets") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingsSectionTitle(
-                        title = "Estilos Completos",
-                        subtitle = "Cada estilo muda wallpaper, fonte, ícones e paleta de uma vez",
-                    )
-                    val presetPairs = LauncherStylePreset.entries.chunked(2)
-                    presetPairs.forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            pair.forEach { preset ->
-                                StylePresetCard(
-                                    preset = preset,
-                                    selected = preferences.stylePreset == preset &&
-                                        preferences.wallpaperStyle == preset.defaultWallpaper &&
-                                        preferences.fontStyle == preset.defaultFont &&
-                                        preferences.iconStyle == preset.defaultIconStyle,
-                                    onClick = { onApplyPreset(preset) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            if (pair.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 2. Mix & Match Visual Customization
-            item(key = "section_appearance") {
-                SettingsCard {
-                    SettingsSectionTitle(
-                        title = "Personalize do seu jeito",
-                        subtitle = "Misture livremente wallpaper, ícones, fontes e tamanhos",
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    SubSettingLabel("Wallpaper")
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        WallpaperStyle.entries.forEach { style ->
-                            SelectablePill(
-                                label = style.displayName,
-                                selected = preferences.wallpaperStyle == style,
-                                onClick = { onWallpaperChange(style) },
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    SubSettingLabel("Estilo dos Ícones")
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        IconVisualStyle.entries.forEach { style ->
-                            SelectablePill(
-                                label = style.displayName,
-                                selected = preferences.iconStyle == style,
-                                onClick = { onIconStyleChange(style) },
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    SubSettingLabel("Fonte")
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        LauncherFont.entries.forEach { font ->
-                            SelectablePill(
-                                label = font.displayName,
-                                selected = preferences.fontStyle == font,
-                                customFont = font,
-                                onClick = { onFontChange(font) },
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    SubSettingLabel("Tamanho do Texto")
-                    SegmentedOptionRow(
-                        options = TextSizeScale.entries,
-                        selected = preferences.textSizeScale,
-                        labelProvider = { it.displayName },
-                        onSelect = onTextSizeChange,
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    SubSettingLabel("Tamanho dos Ícones")
-                    SegmentedOptionRow(
-                        options = IconSizeScale.entries,
-                        selected = preferences.iconSizeScale,
-                        labelProvider = { it.displayName },
-                        onSelect = onIconSizeChange,
-                    )
-                }
-            }
-
-            // 3. Alphabet Rail Section
-            item(key = "section_alphabet") {
-                SettingsCard {
-                    SettingsSectionTitle(
-                        title = "Barra Alfabética (A–Z)",
-                        subtitle = "Controle como e onde o índice rápido aparece",
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    SwitchSettingRow(
-                        title = "Alfabeto sempre visível",
-                        subtitle = "Oculto por padrão — deslize o dedo na borda lateral para revelar",
-                        checked = preferences.alphabetAlwaysVisible,
-                        onCheckedChange = onAlphabetAlwaysVisibleChange,
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    SubSettingLabel("Lado da barra lateral")
-                    SegmentedOptionRow(
-                        options = listOf(AlphabetSide.LEFT, AlphabetSide.RIGHT),
-                        selected = preferences.alphabetSide,
-                        labelProvider = { if (it == AlphabetSide.LEFT) "Esquerda" else "Direita" },
-                        onSelect = onAlphabetSideChange,
-                    )
-                }
-            }
-
-            // 4. Home Screen & Layout
-            item(key = "section_layout") {
-                SettingsCard {
-                    SettingsSectionTitle(
-                        title = "Tela Inicial & Layout",
-                        subtitle = "Ajuste relógio, busca, alinhamento e espaçamento",
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    SwitchSettingRow(
-                        title = "Mostrar relógio e data",
-                        subtitle = "Exibe o cabeçalho no topo da tela inicial",
-                        checked = preferences.showClock,
-                        onCheckedChange = onShowClockChange,
-                    )
-                    if (preferences.showClock) {
-                        SwitchSettingRow(
-                            title = "Formato 24 horas",
-                            subtitle = "Alterna entre 24h (22:45) e 12h (10:45 PM)",
-                            checked = preferences.use24HourFormat,
-                            onCheckedChange = onUse24HourChange,
+            StudioTab.entries.forEachIndexed { idx, tab ->
+                val selected = idx == selectedTabIndex
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { selectedTabIndex = idx },
+                    icon = {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.label,
+                            modifier = Modifier.size(22.dp),
                         )
-                    }
-                    SwitchSettingRow(
-                        title = "Botão de busca no topo",
-                        subtitle = "Você também pode puxar a lista para baixo no topo para buscar",
-                        checked = preferences.showSearchIcon,
-                        onCheckedChange = onShowSearchIconChange,
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    SubSettingLabel("Alinhamento da lista")
-                    SegmentedOptionRow(
-                        options = ListAlignment.entries,
-                        selected = preferences.listAlignment,
-                        labelProvider = { it.displayName },
-                        onSelect = onListAlignmentChange,
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    SubSettingLabel("Espaçamento da lista")
-                    SegmentedOptionRow(
-                        options = ListDensity.entries,
-                        selected = preferences.listDensity,
-                        labelProvider = { it.displayName },
-                        onSelect = onListDensityChange,
-                    )
-                }
-            }
-
-            // 5. Favorites & Hidden Apps Management
-            if (favorites.isNotEmpty() || hiddenApps.isNotEmpty()) {
-                item(key = "section_apps") {
-                    SettingsCard {
-                        SettingsSectionTitle(
-                            title = "Favoritos & Apps Ocultos",
-                            subtitle = "Toque para gerenciar rapidamente",
+                    },
+                    label = {
+                        Text(
+                            text = tab.label,
+                            fontFamily = studioFont,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         )
-
-                        if (favorites.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            SubSettingLabel("Favoritos (${favorites.size}) — toque para remover")
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                favorites.forEach { app ->
-                                    AppQuickManageRow(
-                                        label = app.label,
-                                        icon = Icons.Rounded.Star,
-                                        actionLabel = "Remover",
-                                        onClick = { onRemoveFavorite(app) },
-                                    )
-                                }
-                            }
-                        }
-
-                        if (hiddenApps.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            SubSettingLabel("Apps ocultos (${hiddenApps.size}) — toque para reexibir")
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                hiddenApps.forEach { app ->
-                                    AppQuickManageRow(
-                                        label = app.label,
-                                        icon = Icons.Rounded.Visibility,
-                                        actionLabel = "Reexibir",
-                                        onClick = { onUnhideApp(app) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = StudioColors.OnAccent,
+                        selectedTextColor = StudioColors.Accent,
+                        indicatorColor = StudioColors.Accent,
+                        unselectedIconColor = StudioColors.TextSecondary,
+                        unselectedTextColor = StudioColors.TextSecondary,
+                    ),
+                )
             }
+        }
+    }
 
-            // 6. System Actions
-            item(key = "section_system") {
-                SettingsCard {
-                    SettingsSectionTitle(
-                        title = "Sistema",
-                        subtitle = "Configurações do Android e restauração",
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedButton(
-                        onClick = {
-                            val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            runCatching { context.startActivity(intent) }
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            containerColor = StudioColors.Surface,
+            title = {
+                Text(
+                    text = "Restaurar padrões?",
+                    fontFamily = studioFont,
+                    fontWeight = FontWeight.Bold,
+                    color = StudioColors.TextPrimary,
+                )
+            },
+            text = {
+                Text(
+                    text = "O estilo visual, wallpaper, fonte e layout voltarão ao padrão inicial. Seus favoritos e apps ocultos serão mantidos.",
+                    fontFamily = studioFont,
+                    fontSize = 14.sp,
+                    color = StudioColors.TextSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetConfirm = false
+                        onResetToDefaults()
+                    },
+                ) {
+                    Text("Restaurar", color = StudioColors.Danger, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text("Cancelar", color = StudioColors.TextSecondary)
+                }
+            },
+        )
+    }
+}
+
+// =================================================================================================
+// TAB 1: INTERACTIVE PHONE-MOCKUP SLIDE CAROUSEL ("Estilos")
+// =================================================================================================
+
+@Composable
+private fun StylesSlideTab(
+    preferences: LauncherPreferences,
+    sampleApps: List<AppInfo>,
+    getAppIcon: (String) -> Drawable?,
+    onApplyPreset: (LauncherStylePreset) -> Unit,
+) {
+    val presets = LauncherStylePreset.entries
+    val initialPage = remember { presets.indexOf(preferences.stylePreset).coerceAtLeast(0) }
+    val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { presets.size })
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
+
+    val currentPreset = presets[pagerState.currentPage]
+    val isCurrentApplied = preferences.stylePreset == currentPreset &&
+        preferences.wallpaperStyle == currentPreset.defaultWallpaper &&
+        preferences.fontStyle == currentPreset.defaultFont &&
+        preferences.iconStyle == currentPreset.defaultIconStyle
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(bottom = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "Deslize pelos slides para pré-visualizar",
+            fontFamily = studioFont,
+            fontSize = 12.sp,
+            color = StudioColors.TextSecondary,
+            modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
+        )
+
+        // Interactive Slide Carousel with neighboring-slide peek & smooth parallax scale
+        HorizontalPager(
+            state = pagerState,
+            contentPadding = PaddingValues(horizontal = 64.dp),
+            pageSpacing = 14.dp,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) { page ->
+            val preset = presets[page]
+            val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
+            val clampedOffset = pageOffset.coerceIn(0f, 1f)
+            val scale = lerp(0.88f, 1.0f, 1f - clampedOffset)
+            val alpha = lerp(0.55f, 1.0f, 1f - clampedOffset)
+
+            val slideApplied = preferences.stylePreset == preset &&
+                preferences.wallpaperStyle == preset.defaultWallpaper &&
+                preferences.fontStyle == preset.defaultFont &&
+                preferences.iconStyle == preset.defaultIconStyle
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        this.alpha = alpha
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                PhoneMockupSlide(
+                    preset = preset,
+                    sampleApps = sampleApps,
+                    getAppIcon = getAppIcon,
+                    isApplied = slideApplied,
+                    onClick = {
+                        if (page != pagerState.currentPage) {
+                            scope.launch { pagerState.animateScrollToPage(page) }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .aspectRatio(0.49f),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Animated elongating slide indicator dots
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            presets.forEachIndexed { idx, _ ->
+                val selected = idx == pagerState.currentPage
+                val width by animateDpAsState(
+                    targetValue = if (selected) 22.dp else 6.dp,
+                    animationSpec = tween(220),
+                    label = "dotWidth",
+                )
+                val color by animateColorAsState(
+                    targetValue = if (selected) StudioColors.Accent else Color(0xFF334155),
+                    animationSpec = tween(220),
+                    label = "dotColor",
+                )
+                Box(
+                    modifier = Modifier
+                        .height(6.dp)
+                        .width(width)
+                        .clip(CircleShape)
+                        .background(color)
+                        .clickable {
+                            scope.launch { pagerState.animateScrollToPage(idx) }
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Home,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Definir como Launcher padrão")
-                    }
+                )
+            }
+        }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-                    OutlinedButton(
-                        onClick = onResetToDefaults,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.RestartAlt,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Restaurar visual e layout padrão")
-                    }
+        // Style Details & Primary CTA Footer
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(StudioColors.SurfaceHigh)
+                        .border(1.dp, StudioColors.Border, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = currentPreset.categoryTag.uppercase(),
+                        fontFamily = studioFont,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        color = StudioColors.Accent,
+                    )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = currentPreset.displayName,
+                    fontFamily = studioFont,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = StudioColors.TextPrimary,
+                )
             }
 
-            item(key = "bottom_spacer") {
-                Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = currentPreset.subtitle,
+                fontFamily = studioFont,
+                fontSize = 13.sp,
+                color = StudioColors.TextSecondary,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 3 compact spec pills
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SpecMetaChip(currentPreset.defaultFont.shortName)
+                SpecMetaChip(currentPreset.defaultIconStyle.displayName)
+                SpecMetaChip(currentPreset.defaultWallpaper.displayName)
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Primary Apply CTA Button
+            if (isCurrentApplied) {
+                OutlinedButton(
+                    onClick = {},
+                    shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.2.dp, StudioColors.Success.copy(alpha = 0.7f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = StudioColors.Success.copy(alpha = 0.12f),
+                        contentColor = StudioColors.Success,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Estilo Ativo na Tela Inicial",
+                        fontFamily = studioFont,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = StudioColors.Success,
+                    )
+                }
+            } else {
+                Button(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onApplyPreset(currentPreset)
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = StudioColors.Accent,
+                        contentColor = StudioColors.OnAccent,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                ) {
+                    Text(
+                        text = "Aplicar ${currentPreset.displayName}",
+                        fontFamily = studioFont,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = StudioColors.OnAccent,
+                    )
+                }
             }
         }
     }
 }
 
+/**
+ * Realistic miniature Android smartphone preview rendering a complete [LauncherStylePreset] live.
+ */
 @Composable
-private fun StylePresetCard(
+private fun PhoneMockupSlide(
     preset: LauncherStylePreset,
-    selected: Boolean,
+    sampleApps: List<AppInfo>,
+    getAppIcon: (String) -> Drawable?,
+    isApplied: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val activePalette = LocalSolisPalette.current
     val previewPalette = resolveSolisPalette(preset, preset.defaultWallpaper)
-    val cardShape = RoundedCornerShape(16.dp)
-    val borderColor = if (selected) activePalette.accent else activePalette.borderColor.copy(alpha = 0.45f)
-    val borderWidth = if (selected || activePalette.isCartoon) 2.dp else 1.dp
+    val previewFont = remember(preset.defaultFont) { preset.defaultFont.toFontFamily() }
+    val outerShape = RoundedCornerShape(30.dp)
+    val screenShape = RoundedCornerShape(25.dp)
 
-    Column(
+    val frameBorder = if (isApplied) StudioColors.Accent else Color(0xFF2E384E)
+    val previewRows = remember(sampleApps) {
+        if (sampleApps.isNotEmpty()) {
+            sampleApps.take(4)
+        } else {
+            listOf(
+                AppInfo("preview.cal", "", "Agenda"),
+                AppInfo("preview.cam", "", "Câmera"),
+                AppInfo("preview.msg", "", "Mensagens"),
+                AppInfo("preview.web", "", "Navegador"),
+            )
+        }
+    }
+
+    Box(
         modifier = modifier
-            .clip(cardShape)
-            .background(activePalette.surfaceVariant.copy(alpha = 0.7f))
-            .border(borderWidth, borderColor, cardShape)
-            .clickable(onClick = onClick),
+            .clip(outerShape)
+            .background(Color(0xFF06080C))
+            .border(if (isApplied) 2.2.dp else 1.5.dp, frameBorder, outerShape)
+            .clickable(onClick = onClick)
+            .padding(5.dp),
     ) {
-        // Live mini-preview of wallpaper + font sample + Solis icon style
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(78.dp),
+                .fillMaxSize()
+                .clip(screenShape),
         ) {
+            // 1. Live Wallpaper Artwork
             WallpaperMiniPreview(
                 wallpaperStyle = preset.defaultWallpaper,
                 modifier = Modifier.fillMaxSize(),
             )
 
+            // 2. Miniature Phone Status Bar & Punch-hole Camera
             Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(10.dp),
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                StyledAppIcon(
-                    drawable = null,
-                    fallbackVectorRes = CoreUiR.drawable.ic_solis_sun,
-                    contentDescription = null,
-                    iconStyle = preset.defaultIconStyle,
-                    sizeDp = 30,
-                    packageKey = preset.name,
-                )
                 Text(
-                    text = "Aa",
-                    fontFamily = preset.defaultFont.toFontFamily(),
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = previewPalette.textPrimary,
+                    text = "22:45",
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = previewPalette.textPrimary.copy(alpha = 0.78f),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF080A0F)),
+                )
+                Box(
+                    modifier = Modifier
+                        .width(14.dp)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(previewPalette.textPrimary.copy(alpha = 0.65f)),
                 )
             }
 
-            if (selected) {
+            // 3. Miniature Niagara-style Home Screen Content
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 14.dp, end = 22.dp, top = 32.dp, bottom = 14.dp),
+            ) {
+                Text(
+                    text = "22:45",
+                    fontFamily = previewFont,
+                    fontSize = 27.sp,
+                    fontWeight = if (previewPalette.isCartoon) FontWeight.Bold else FontWeight.Light,
+                    letterSpacing = (-0.8).sp,
+                    color = previewPalette.textPrimary,
+                )
+                Text(
+                    text = "Qui, 17 de dez",
+                    fontFamily = previewFont,
+                    fontSize = 9.5.sp,
+                    color = previewPalette.textSecondary,
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = "FAVORITOS",
+                    fontFamily = previewFont,
+                    fontSize = 7.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    color = previewPalette.accent,
+                )
+
+                Spacer(modifier = Modifier.height(7.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    previewRows.forEach { app ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (preset.defaultIconStyle != IconVisualStyle.HIDDEN) {
+                                val realDrawable = getAppIcon(app.packageName)
+                                StyledAppIcon(
+                                    drawable = realDrawable,
+                                    fallbackVectorRes = if (realDrawable == null) CoreUiR.drawable.ic_solis_sun else null,
+                                    contentDescription = null,
+                                    iconStyle = preset.defaultIconStyle,
+                                    sizeDp = 21,
+                                    packageKey = app.packageName,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                            Text(
+                                text = app.label,
+                                fontFamily = previewFont,
+                                fontSize = 10.5.sp,
+                                fontWeight = if (previewPalette.isCartoon) FontWeight.Medium else FontWeight.Normal,
+                                color = previewPalette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                // Miniature home indicator bar
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .width(42.dp)
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(previewPalette.textPrimary.copy(alpha = 0.35f)),
+                )
+            }
+
+            // 4. Miniature Compact A-Z Rail Hint on the Right Edge
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 5.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(previewPalette.surface.copy(alpha = 0.45f))
+                    .padding(horizontal = 3.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                listOf("A", "C", "G", "M", "S").forEach { letter ->
+                    Text(
+                        text = letter,
+                        fontSize = 6.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = previewPalette.textPrimary.copy(alpha = 0.72f),
+                    )
+                }
+            }
+
+            // 5. Applied check badge
+            if (isApplied) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
+                        .padding(top = 24.dp, end = 8.dp)
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(activePalette.accent),
+                        .background(StudioColors.Accent),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Check,
-                        contentDescription = "Selecionado",
-                        tint = activePalette.onAccent,
-                        modifier = Modifier.size(14.dp),
+                        contentDescription = "Ativo",
+                        tint = StudioColors.OnAccent,
+                        modifier = Modifier.size(13.dp),
                     )
                 }
             }
-        }
-
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = preset.displayName,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = activePalette.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = preset.subtitle,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                color = activePalette.textSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
 
 @Composable
-private fun SettingsCard(
+private fun SpecMetaChip(text: String) {
+    val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(StudioColors.Surface)
+            .border(1.dp, StudioColors.Border, RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = text,
+            fontFamily = studioFont,
+            fontSize = 10.5.sp,
+            color = StudioColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+// =================================================================================================
+// TAB 2: VISUAL APPEARANCE MIX & MATCH STUDIO ("Aparência")
+// =================================================================================================
+
+@Composable
+private fun AppearanceStudioTab(
+    preferences: LauncherPreferences,
+    sampleApps: List<AppInfo>,
+    getAppIcon: (String) -> Drawable?,
+    onWallpaperChange: (WallpaperStyle) -> Unit,
+    onIconStyleChange: (IconVisualStyle) -> Unit,
+    onFontChange: (LauncherFont) -> Unit,
+    onTextSizeChange: (TextSizeScale) -> Unit,
+    onIconSizeChange: (IconSizeScale) -> Unit,
+) {
+    val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
+    val previewIconApps = remember(sampleApps) { sampleApps.take(2) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
+    ) {
+        // Visual Wallpaper Gallery
+        item(key = "gallery_wallpapers") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                StudioSectionHeader(
+                    title = "Wallpapers",
+                    subtitle = "Escolha um fundo vetorial ou use o wallpaper do seu Android",
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                )
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(WallpaperStyle.entries, key = { it.name }) { style ->
+                        val selected = preferences.wallpaperStyle == style
+                        Column(
+                            modifier = Modifier
+                                .width(88.dp)
+                                .clickable { onWallpaperChange(style) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(88.dp)
+                                    .height(126.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .border(
+                                        width = if (selected) 2.2.dp else 1.dp,
+                                        color = if (selected) StudioColors.Accent else StudioColors.Border,
+                                        shape = RoundedCornerShape(16.dp),
+                                    ),
+                            ) {
+                                WallpaperMiniPreview(
+                                    wallpaperStyle = style,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                if (selected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(6.dp)
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(StudioColors.Accent),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = StudioColors.OnAccent,
+                                            modifier = Modifier.size(13.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = style.displayName,
+                                fontFamily = studioFont,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) StudioColors.Accent else StudioColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Visual Icon Styles Gallery
+        item(key = "gallery_icons") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                StudioSectionHeader(
+                    title = "Estilo de Ícones",
+                    subtitle = "Glifos monocromáticos adaptativos, vidro fosco, pop 3D ou só texto",
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                )
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(IconVisualStyle.entries, key = { it.name }) { style ->
+                        val selected = preferences.iconStyle == style
+                        val cardBg = if (style == IconVisualStyle.INK_OUTLINE || style == IconVisualStyle.CARTOON_STICKER) {
+                            Color(0xFFF6F2E8)
+                        } else {
+                            StudioColors.Surface
+                        }
+                        val cardShape = RoundedCornerShape(16.dp)
+
+                        Column(
+                            modifier = Modifier
+                                .width(114.dp)
+                                .clickable { onIconStyleChange(style) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(114.dp)
+                                    .height(78.dp)
+                                    .clip(cardShape)
+                                    .background(cardBg)
+                                    .border(
+                                        width = if (selected) 2.2.dp else 1.dp,
+                                        color = if (selected) StudioColors.Accent else StudioColors.Border,
+                                        shape = cardShape,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (style == IconVisualStyle.HIDDEN) {
+                                    Text(
+                                        text = "Aa",
+                                        fontFamily = studioFont,
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = StudioColors.TextPrimary,
+                                    )
+                                } else {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        if (previewIconApps.isNotEmpty()) {
+                                            previewIconApps.forEach { app ->
+                                                StyledAppIcon(
+                                                    drawable = getAppIcon(app.packageName),
+                                                    fallbackVectorRes = CoreUiR.drawable.ic_solis_sun,
+                                                    contentDescription = null,
+                                                    iconStyle = style,
+                                                    sizeDp = 34,
+                                                    packageKey = app.packageName,
+                                                )
+                                            }
+                                        } else {
+                                            StyledAppIcon(
+                                                drawable = null,
+                                                fallbackVectorRes = CoreUiR.drawable.ic_solis_sun,
+                                                contentDescription = null,
+                                                iconStyle = style,
+                                                sizeDp = 34,
+                                                packageKey = style.name,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = style.displayName,
+                                fontFamily = studioFont,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) StudioColors.Accent else StudioColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Typography Cards
+        item(key = "gallery_fonts") {
+            Column(
+                modifier = Modifier.padding(horizontal = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                StudioSectionHeader(
+                    title = "Tipografia",
+                    subtitle = "Fontes reais embarcadas no Solis Launcher",
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LauncherFont.entries.forEach { font ->
+                        val selected = preferences.fontStyle == font
+                        val shape = RoundedCornerShape(14.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(shape)
+                                .background(if (selected) StudioColors.SurfaceHigh else StudioColors.Surface)
+                                .border(
+                                    width = if (selected) 1.6.dp else 1.dp,
+                                    color = if (selected) StudioColors.Accent else StudioColors.Border,
+                                    shape = shape,
+                                )
+                                .clickable { onFontChange(font) }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "22:45",
+                                fontFamily = font.toFontFamily(),
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) StudioColors.Accent else StudioColors.TextPrimary,
+                                modifier = Modifier.width(68.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = font.displayName,
+                                    fontFamily = font.toFontFamily(),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = StudioColors.TextPrimary,
+                                )
+                                Text(
+                                    text = font.styleHint,
+                                    fontFamily = studioFont,
+                                    fontSize = 11.5.sp,
+                                    color = StudioColors.TextSecondary,
+                                )
+                            }
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Selecionada",
+                                    tint = StudioColors.Accent,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Scale Controls
+        item(key = "section_scales") {
+            StudioCard(modifier = Modifier.padding(horizontal = 18.dp)) {
+                StudioSectionHeader(
+                    title = "Proporções",
+                    subtitle = "Ajuste o tamanho do texto e dos ícones",
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                StudioSubLabel("Tamanho do texto")
+                StudioSegmentedRow(
+                    options = TextSizeScale.entries,
+                    selected = preferences.textSizeScale,
+                    labelOf = { it.displayName },
+                    onSelect = onTextSizeChange,
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                StudioSubLabel("Tamanho dos ícones")
+                StudioSegmentedRow(
+                    options = IconSizeScale.entries,
+                    selected = preferences.iconSizeScale,
+                    labelOf = { it.displayName },
+                    onSelect = onIconSizeChange,
+                )
+            }
+        }
+    }
+}
+
+// =================================================================================================
+// TAB 3: LAYOUT & GESTURES ("Layout")
+// =================================================================================================
+
+@Composable
+private fun LayoutStudioTab(
+    preferences: LauncherPreferences,
+    onAlphabetAlwaysVisibleChange: (Boolean) -> Unit,
+    onAlphabetSideChange: (AlphabetSide) -> Unit,
+    onShowClockChange: (Boolean) -> Unit,
+    onUse24HourChange: (Boolean) -> Unit,
+    onShowSearchIconChange: (Boolean) -> Unit,
+    onListAlignmentChange: (ListAlignment) -> Unit,
+    onListDensityChange: (ListDensity) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // Alphabet A-Z Card
+        item(key = "layout_alphabet") {
+            StudioCard {
+                StudioCardTitleRow(
+                    icon = Icons.Rounded.SortByAlpha,
+                    title = "Barra Alfabética A–Z",
+                    subtitle = "Navegação rápida com uma mão na borda lateral",
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                StudioSwitchRow(
+                    title = "Alfabeto sempre visível",
+                    subtitle = "Quando oculto, basta deslizar o dedo na borda para revelar",
+                    checked = preferences.alphabetAlwaysVisible,
+                    onCheckedChange = onAlphabetAlwaysVisibleChange,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                StudioSubLabel("Lado da barra")
+                StudioSegmentedRow(
+                    options = listOf(AlphabetSide.LEFT, AlphabetSide.RIGHT),
+                    selected = preferences.alphabetSide,
+                    labelOf = { if (it == AlphabetSide.LEFT) "Esquerda" else "Direita" },
+                    onSelect = onAlphabetSideChange,
+                )
+            }
+        }
+
+        // Clock & Date Card
+        item(key = "layout_clock") {
+            StudioCard {
+                StudioCardTitleRow(
+                    icon = Icons.Rounded.Schedule,
+                    title = "Relógio & Data",
+                    subtitle = "Cabeçalho minimalista no topo da tela inicial",
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                StudioSwitchRow(
+                    title = "Mostrar relógio e data",
+                    subtitle = "Exibe a hora atual e o dia acima dos favoritos",
+                    checked = preferences.showClock,
+                    onCheckedChange = onShowClockChange,
+                )
+                if (preferences.showClock) {
+                    HorizontalDivider(
+                        color = StudioColors.Border,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                    StudioSwitchRow(
+                        title = "Formato 24 horas",
+                        subtitle = "Exibe 22:45 em vez de 10:45 PM",
+                        checked = preferences.use24HourFormat,
+                        onCheckedChange = onUse24HourChange,
+                    )
+                }
+            }
+        }
+
+        // Search & Gestures Card
+        item(key = "layout_search") {
+            StudioCard {
+                StudioCardTitleRow(
+                    icon = Icons.Rounded.Search,
+                    title = "Busca & Gestos",
+                    subtitle = "Puxe a lista para baixo no topo para abrir a busca instantânea",
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                StudioSwitchRow(
+                    title = "Mostrar lupa no topo",
+                    subtitle = "Desative para uma tela inicial 100% limpa usando apenas o gesto",
+                    checked = preferences.showSearchIcon,
+                    onCheckedChange = onShowSearchIconChange,
+                )
+            }
+        }
+
+        // List Alignment & Density Card
+        item(key = "layout_list") {
+            StudioCard {
+                StudioCardTitleRow(
+                    icon = Icons.Rounded.ViewAgenda,
+                    title = "Lista de Aplicativos",
+                    subtitle = "Alinhamento visual e conforto de toque",
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                StudioSubLabel("Alinhamento")
+                StudioSegmentedRow(
+                    options = ListAlignment.entries,
+                    selected = preferences.listAlignment,
+                    labelOf = { it.displayName },
+                    onSelect = onListAlignmentChange,
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                StudioSubLabel("Densidade / Espaçamento")
+                StudioSegmentedRow(
+                    options = ListDensity.entries,
+                    selected = preferences.listDensity,
+                    labelOf = { it.displayName },
+                    onSelect = onListDensityChange,
+                )
+            }
+        }
+    }
+}
+
+// =================================================================================================
+// TAB 4: APPS & SYSTEM ("Apps")
+// =================================================================================================
+
+@Composable
+private fun AppsSystemStudioTab(
+    favorites: List<AppInfo>,
+    hiddenApps: List<AppInfo>,
+    getAppIcon: (String) -> Drawable?,
+    onRemoveFavorite: (AppInfo) -> Unit,
+    onUnhideApp: (AppInfo) -> Unit,
+    onRequestReset: () -> Unit,
+) {
+    val context = LocalContext.current
+    val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // Default Home Launcher Hero Card
+        item(key = "apps_default_launcher") {
+            val shape = RoundedCornerShape(20.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(Color(0xFF1E2235), Color(0xFF141822)),
+                        ),
+                    )
+                    .border(1.dp, StudioColors.Accent.copy(alpha = 0.4f), shape)
+                    .padding(18.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(
+                        painter = painterResource(id = CoreUiR.drawable.ic_solis_sun),
+                        contentDescription = null,
+                        modifier = Modifier.size(34.dp),
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "Tela Inicial Padrão",
+                            fontFamily = studioFont,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = StudioColors.TextPrimary,
+                        )
+                        Text(
+                            text = "Use o Solis sempre que tocar no botão Home",
+                            fontFamily = studioFont,
+                            fontSize = 12.sp,
+                            color = StudioColors.TextSecondary,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                Button(
+                    onClick = {
+                        val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        runCatching { context.startActivity(intent) }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = StudioColors.Accent,
+                        contentColor = StudioColors.OnAccent,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Home,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Definir como Launcher Padrão",
+                        fontFamily = studioFont,
+                        fontWeight = FontWeight.Bold,
+                        color = StudioColors.OnAccent,
+                    )
+                }
+            }
+        }
+
+        // Favorites Management
+        item(key = "apps_favorites") {
+            StudioCard {
+                StudioCardTitleRow(
+                    icon = Icons.Rounded.Star,
+                    title = "Favoritos (${favorites.size})",
+                    subtitle = "Fixados no topo da tela inicial",
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                if (favorites.isEmpty()) {
+                    Text(
+                        text = "Nenhum favorito ainda. Pressione e segure qualquer app na tela inicial para fixá-lo no topo.",
+                        fontFamily = studioFont,
+                        fontSize = 13.sp,
+                        color = StudioColors.TextSecondary,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        favorites.forEach { app ->
+                            ManagedAppRow(
+                                app = app,
+                                icon = getAppIcon(app.packageName),
+                                actionIcon = Icons.Rounded.Close,
+                                actionLabel = "Remover",
+                                onAction = { onRemoveFavorite(app) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Hidden Apps Management
+        item(key = "apps_hidden") {
+            StudioCard {
+                StudioCardTitleRow(
+                    icon = Icons.Rounded.Visibility,
+                    title = "Apps Ocultos (${hiddenApps.size})",
+                    subtitle = "Escondidos da lista principal, mas acessíveis pela busca",
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                if (hiddenApps.isEmpty()) {
+                    Text(
+                        text = "Nenhum app oculto no momento.",
+                        fontFamily = studioFont,
+                        fontSize = 13.sp,
+                        color = StudioColors.TextSecondary,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        hiddenApps.forEach { app ->
+                            ManagedAppRow(
+                                app = app,
+                                icon = getAppIcon(app.packageName),
+                                actionIcon = Icons.Rounded.Visibility,
+                                actionLabel = "Reexibir",
+                                onAction = { onUnhideApp(app) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Reset Visual Defaults
+        item(key = "apps_reset") {
+            StudioCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onRequestReset),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(StudioColors.Danger.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.RestartAlt,
+                            contentDescription = null,
+                            tint = StudioColors.Danger,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Restaurar visual padrão",
+                            fontFamily = studioFont,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = StudioColors.Danger,
+                        )
+                        Text(
+                            text = "Redefine estilo, fonte, ícones e layout (mantém favoritos)",
+                            fontFamily = studioFont,
+                            fontSize = 12.sp,
+                            color = StudioColors.TextSecondary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// =================================================================================================
+// SHARED STUDIO UI PRIMITIVES
+// =================================================================================================
+
+@Composable
+private fun StudioCard(
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val palette = LocalSolisPalette.current
-    val shape = RoundedCornerShape(18.dp)
-    val borderW = if (palette.isCartoon) 2.dp else 1.dp
-
+    val shape = RoundedCornerShape(20.dp)
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(palette.surfaceVariant.copy(alpha = 0.58f))
-            .border(borderW, palette.borderColor.copy(alpha = if (palette.isCartoon) 1f else 0.35f), shape)
+            .background(StudioColors.Surface)
+            .border(1.dp, StudioColors.Border, shape)
             .padding(16.dp),
     ) {
         content()
@@ -542,101 +1437,117 @@ private fun SettingsCard(
 }
 
 @Composable
-private fun SettingsSectionTitle(
+private fun StudioSectionHeader(
     title: String,
     subtitle: String,
+    modifier: Modifier = Modifier,
 ) {
-    val palette = LocalSolisPalette.current
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = palette.accent,
+            fontFamily = studioFont,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = StudioColors.TextPrimary,
         )
         Text(
             text = subtitle,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-            color = palette.textSecondary,
+            fontFamily = studioFont,
+            fontSize = 12.sp,
+            color = StudioColors.TextSecondary,
         )
     }
 }
 
 @Composable
-private fun SubSettingLabel(text: String) {
-    val palette = LocalSolisPalette.current
+private fun StudioCardTitleRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+) {
+    val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(StudioColors.SurfaceHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = StudioColors.Accent,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column {
+            Text(
+                text = title,
+                fontFamily = studioFont,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = StudioColors.TextPrimary,
+            )
+            Text(
+                text = subtitle,
+                fontFamily = studioFont,
+                fontSize = 12.sp,
+                color = StudioColors.TextSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudioSubLabel(text: String) {
+    val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-        color = palette.textPrimary.copy(alpha = 0.88f),
+        fontFamily = studioFont,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = StudioColors.TextSecondary,
         modifier = Modifier.padding(bottom = 8.dp),
     )
 }
 
 @Composable
-private fun SelectablePill(
-    label: String,
-    selected: Boolean,
-    customFont: LauncherFont? = null,
-    onClick: () -> Unit,
-) {
-    val palette = LocalSolisPalette.current
-    val shape = RoundedCornerShape(12.dp)
-    val bg = if (selected) palette.accent else palette.surface.copy(alpha = 0.72f)
-    val fg = if (selected) palette.onAccent else palette.textPrimary
-    val borderCol = if (selected) palette.accent else palette.borderColor.copy(alpha = 0.45f)
-
-    Box(
-        modifier = Modifier
-            .clip(shape)
-            .background(bg)
-            .border(if (palette.isCartoon) 1.5.dp else 1.dp, borderCol, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        Text(
-            text = label,
-            fontFamily = customFont?.toFontFamily() ?: MaterialTheme.typography.bodyMedium.fontFamily,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = fg,
-        )
-    }
-}
-
-@Composable
-private fun <T> SegmentedOptionRow(
+private fun <T> StudioSegmentedRow(
     options: List<T>,
     selected: T,
-    labelProvider: (T) -> String,
+    labelOf: (T) -> String,
     onSelect: (T) -> Unit,
 ) {
-    val palette = LocalSolisPalette.current
+    val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(StudioColors.Bg)
+            .border(1.dp, StudioColors.Border, RoundedCornerShape(14.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEach { option ->
             val isSelected = option == selected
-            val shape = RoundedCornerShape(12.dp)
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(shape)
-                    .background(if (isSelected) palette.accent else palette.surface.copy(alpha = 0.72f))
-                    .border(
-                        width = if (palette.isCartoon) 1.5.dp else 1.dp,
-                        color = if (isSelected) palette.accent else palette.borderColor.copy(alpha = 0.45f),
-                        shape = shape,
-                    )
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (isSelected) StudioColors.Accent else Color.Transparent)
                     .clickable { onSelect(option) }
                     .padding(vertical = 9.dp, horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = labelProvider(option),
-                    fontSize = 13.sp,
+                    text = labelOf(option),
+                    fontFamily = studioFont,
+                    fontSize = 12.5.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) palette.onAccent else palette.textPrimary,
+                    color = if (isSelected) StudioColors.OnAccent else StudioColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -646,79 +1557,104 @@ private fun <T> SegmentedOptionRow(
 }
 
 @Composable
-private fun SwitchSettingRow(
+private fun StudioSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    val palette = LocalSolisPalette.current
+    val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 6.dp),
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
-                color = palette.textPrimary,
+                fontFamily = studioFont,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = StudioColors.TextPrimary,
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                color = palette.textSecondary,
+                fontFamily = studioFont,
+                fontSize = 12.sp,
+                color = StudioColors.TextSecondary,
             )
         }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = StudioColors.OnAccent,
+                checkedTrackColor = StudioColors.Accent,
+                uncheckedThumbColor = StudioColors.TextSecondary,
+                uncheckedTrackColor = StudioColors.SurfaceHigh,
+                uncheckedBorderColor = StudioColors.Border,
+            ),
         )
     }
 }
 
 @Composable
-private fun AppQuickManageRow(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+private fun ManagedAppRow(
+    app: AppInfo,
+    icon: Drawable?,
+    actionIcon: ImageVector,
     actionLabel: String,
-    onClick: () -> Unit,
+    onAction: () -> Unit,
 ) {
-    val palette = LocalSolisPalette.current
-    val shape = RoundedCornerShape(10.dp)
+    val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
+    val shape = RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(palette.surface.copy(alpha = 0.72f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .background(StudioColors.SurfaceHigh)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
+        AppIconImage(
+            drawable = icon,
+            contentDescription = app.label,
+            modifier = Modifier.size(30.dp),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp),
-            color = palette.textPrimary,
+            text = app.label,
+            fontFamily = studioFont,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = StudioColors.TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(StudioColors.Surface)
+                .clickable(onClick = onAction)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = actionIcon,
+                contentDescription = actionLabel,
+                tint = StudioColors.Accent,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = actionLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.accent,
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Icon(
-                imageVector = icon,
-                contentDescription = actionLabel,
-                tint = palette.accent,
-                modifier = Modifier.size(18.dp),
+                fontFamily = studioFont,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = StudioColors.Accent,
             )
         }
     }
