@@ -38,6 +38,7 @@ class PreferencesDataSource(private val context: Context) {
         val ALPHABET_SIDE = stringPreferencesKey("alphabet_side")
         val ALPHABET_ALWAYS_VISIBLE = booleanPreferencesKey("alphabet_always_visible")
         val SHOW_SEARCH_ICON = booleanPreferencesKey("show_search_icon")
+        val HOME_FAVORITES_ONLY = booleanPreferencesKey("home_favorites_only")
         val SHOW_CLOCK = booleanPreferencesKey("show_clock")
         val USE_24H_FORMAT = booleanPreferencesKey("use_24h_format")
         val LIST_DENSITY = stringPreferencesKey("list_density")
@@ -58,23 +59,20 @@ class PreferencesDataSource(private val context: Context) {
         }
 
         val hidden = prefs[Keys.HIDDEN_PACKAGES] ?: emptySet()
-        val stylePreset = parseEnum(prefs[Keys.STYLE_PRESET], LauncherStylePreset.CLASSIC_SYSTEM)
+        val stylePreset = parseEnum(prefs[Keys.STYLE_PRESET], LauncherStylePreset.NATURE)
         val wallpaperStyle = parseEnum(prefs[Keys.WALLPAPER_STYLE], stylePreset.defaultWallpaper)
         val fontStyle = parseEnum(prefs[Keys.FONT_STYLE], stylePreset.defaultFont)
 
-        val iconStyle = prefs[Keys.ICON_STYLE]?.let { raw ->
-            parseEnum(raw, stylePreset.defaultIconStyle)
-        } ?: run {
-            if (prefs[Keys.LEGACY_SHOW_APP_ICONS] == false) {
-                IconVisualStyle.HIDDEN
-            } else {
-                stylePreset.defaultIconStyle
-            }
-        }
+        val iconStyle = parseIconStyle(
+            raw = prefs[Keys.ICON_STYLE],
+            legacyShowIcons = prefs[Keys.LEGACY_SHOW_APP_ICONS],
+            fallback = stylePreset.defaultIconStyle,
+        )
 
         val side = parseEnum(prefs[Keys.ALPHABET_SIDE], AlphabetSide.RIGHT)
         val alphabetAlwaysVisible = prefs[Keys.ALPHABET_ALWAYS_VISIBLE] ?: false
-        val showSearchIcon = prefs[Keys.SHOW_SEARCH_ICON] ?: true
+        val showSearchIcon = prefs[Keys.SHOW_SEARCH_ICON] ?: false
+        val homeFavoritesOnly = prefs[Keys.HOME_FAVORITES_ONLY] ?: false
         val showClock = prefs[Keys.SHOW_CLOCK] ?: true
         val use24HourFormat = prefs[Keys.USE_24H_FORMAT] ?: true
         val listDensity = parseEnum(prefs[Keys.LIST_DENSITY], ListDensity.NORMAL)
@@ -92,6 +90,7 @@ class PreferencesDataSource(private val context: Context) {
             alphabetSide = side,
             alphabetAlwaysVisible = alphabetAlwaysVisible,
             showSearchIcon = showSearchIcon,
+            homeFavoritesOnly = homeFavoritesOnly,
             showClock = showClock,
             use24HourFormat = use24HourFormat,
             listDensity = listDensity,
@@ -175,6 +174,12 @@ class PreferencesDataSource(private val context: Context) {
         }
     }
 
+    suspend fun setHomeFavoritesOnly(favoritesOnly: Boolean) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.HOME_FAVORITES_ONLY] = favoritesOnly
+        }
+    }
+
     suspend fun setShowClock(show: Boolean) {
         context.solisDataStore.edit { prefs ->
             prefs[Keys.SHOW_CLOCK] = show
@@ -221,12 +226,29 @@ class PreferencesDataSource(private val context: Context) {
             prefs.remove(Keys.ALPHABET_SIDE)
             prefs.remove(Keys.ALPHABET_ALWAYS_VISIBLE)
             prefs.remove(Keys.SHOW_SEARCH_ICON)
+            prefs.remove(Keys.HOME_FAVORITES_ONLY)
             prefs.remove(Keys.SHOW_CLOCK)
             prefs.remove(Keys.USE_24H_FORMAT)
             prefs.remove(Keys.LIST_DENSITY)
             prefs.remove(Keys.LIST_ALIGNMENT)
             prefs.remove(Keys.TEXT_SIZE_SCALE)
             prefs.remove(Keys.ICON_SIZE_SCALE)
+        }
+    }
+
+    private fun parseIconStyle(
+        raw: String?,
+        legacyShowIcons: Boolean?,
+        fallback: IconVisualStyle,
+    ): IconVisualStyle {
+        if (raw.isNullOrBlank()) {
+            return if (legacyShowIcons == false) IconVisualStyle.HIDDEN else fallback
+        }
+        return when (raw) {
+            "SOFT_NATURE", "MONOCHROME_BW", "INK_OUTLINE", "CHAMPAGNE_LUXE" -> IconVisualStyle.LAWN_LINE
+            "VIBRANT_POP" -> IconVisualStyle.PASTEL_TONAL
+            "CARTOON_STICKER" -> IconVisualStyle.SOFT_STICKER
+            else -> runCatching { IconVisualStyle.valueOf(raw) }.getOrDefault(fallback)
         }
     }
 

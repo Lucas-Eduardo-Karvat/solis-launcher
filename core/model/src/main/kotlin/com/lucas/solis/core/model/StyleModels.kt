@@ -1,16 +1,16 @@
 package com.lucas.solis.core.model
 
 /**
- * Curated wallpaper backgrounds rendered by Solis Launcher.
+ * High-resolution built-in wallpapers (1080x2400 WebP) plus transparent OS wallpaper mode.
  */
 enum class WallpaperStyle(val displayName: String) {
     SOLIS_HORIZON("Horizonte Solar"),
-    NATURE_FOREST("Vale Alpino"),
-    MINIMAL_AMOLED("Obsidian OLED"),
-    ALABASTER_PAPER("Papel Marfim"),
-    COLORFUL_AURORA("Seda Cromática"),
-    CARTOON_SKY("Pop Brutal"),
-    SOPHISTICATED_NOIR("Atelier Noir"),
+    NATURE_FOREST("Floresta Alpina"),
+    MINIMAL_AMOLED("Duna Obsidian"),
+    ALABASTER_PAPER("Cerâmica Marfim"),
+    COLORFUL_AURORA("Vidro Prisma 3D"),
+    CARTOON_SKY("Vale Wanderlust"),
+    SOPHISTICATED_NOIR("Mármore Noir"),
     SYSTEM_WALLPAPER("Wallpaper do Sistema"),
 }
 
@@ -25,27 +25,26 @@ enum class LauncherFont(
     JAKARTA_SANS("Plus Jakarta Sans", "Jakarta", "Geométrica moderna e equilibrada"),
     QUICKSAND("Quicksand", "Quicksand", "Orgânica, leve e suave"),
     SPACE_MONO("Space Mono", "Space Mono", "Monoespaçada técnica minimalista"),
-    FREDOKA("Fredoka", "Fredoka", "Expressiva e arredondada pop"),
+    FREDOKA("Fredoka", "Fredoka", "Expressiva e arredondada editorial"),
     PLAYFAIR_SERIF("Playfair Display", "Playfair", "Serifada editorial de alta costura"),
 }
 
 /**
- * Visual treatments applied to app icons on the home screen.
+ * Niagara Anycons-inspired icon treatments powered by open-source Lawnicons vectors.
  */
 enum class IconVisualStyle(val displayName: String) {
-    ORIGINAL("Nativos"),
+    LAWN_LINE("Linear Minimal"),
+    NIAGARA_DOTS("Minimal Dots"),
+    SOFT_STICKER("Sticker Suave"),
+    PASTEL_TONAL("Cápsula Pastel"),
     FROSTED_GLASS("Vidro Fosco"),
-    SOFT_NATURE("Glifo Sálvia"),
-    MONOCHROME_BW("Glifo Branco"),
-    INK_OUTLINE("Glifo Tinta Preta"),
-    VIBRANT_POP("Pastel Neon"),
-    CARTOON_STICKER("Tecla Pop 3D"),
-    CHAMPAGNE_LUXE("Glifo Champagne"),
+    ORIGINAL("Nativos"),
     HIDDEN("Apenas Texto"),
 }
 
 /**
- * Eight curated, art-directed visual style suites bundling wallpaper, font, icon pack, and palette.
+ * Eight curated Niagara-inspired visual style suites bundling real high-res wallpapers,
+ * embedded typography, and harmonized Anycons-style vector icon treatments.
  */
 enum class LauncherStylePreset(
     val displayName: String,
@@ -58,7 +57,7 @@ enum class LauncherStylePreset(
     SOLIS_HORIZON(
         displayName = "Solar Horizon",
         categoryTag = "Assinatura",
-        subtitle = "Crepúsculo índigo, eclipse dourado e vidro fosco",
+        subtitle = "Eclipse dourado em alta definição com vidro fosco",
         defaultWallpaper = WallpaperStyle.SOLIS_HORIZON,
         defaultFont = LauncherFont.JAKARTA_SANS,
         defaultIconStyle = IconVisualStyle.FROSTED_GLASS,
@@ -66,53 +65,53 @@ enum class LauncherStylePreset(
     NATURE(
         displayName = "Nordic Pine",
         categoryTag = "Natureza",
-        subtitle = "Vale alpino enevoado em tons sálvia e luz matinal",
+        subtitle = "Fotografia alpina enevoada e traços lineares puros",
         defaultWallpaper = WallpaperStyle.NATURE_FOREST,
         defaultFont = LauncherFont.QUICKSAND,
-        defaultIconStyle = IconVisualStyle.SOFT_NATURE,
+        defaultIconStyle = IconVisualStyle.LAWN_LINE,
     ),
     MINIMAL_BW(
-        displayName = "Obsidian Mono",
-        categoryTag = "Minimal Escuro",
-        subtitle = "Preto puro OLED, matriz de pontos e precisão P&B",
+        displayName = "Obsidian Dots",
+        categoryTag = "Minimal OLED",
+        subtitle = "Duna monocromática OLED com Niagara Minimal Dots",
         defaultWallpaper = WallpaperStyle.MINIMAL_AMOLED,
         defaultFont = LauncherFont.SPACE_MONO,
-        defaultIconStyle = IconVisualStyle.MONOCHROME_BW,
+        defaultIconStyle = IconVisualStyle.NIAGARA_DOTS,
     ),
     ALABASTER_PAPER(
-        displayName = "Alabaster Ink",
+        displayName = "Alabaster Line",
         categoryTag = "Minimal Claro",
-        subtitle = "Tinta preta editorial sobre papel marfim minimalista",
+        subtitle = "Textura cerâmica marfim e ícones lineares em tinta preta",
         defaultWallpaper = WallpaperStyle.ALABASTER_PAPER,
         defaultFont = LauncherFont.JAKARTA_SANS,
-        defaultIconStyle = IconVisualStyle.INK_OUTLINE,
+        defaultIconStyle = IconVisualStyle.LAWN_LINE,
     ),
     COLORFUL(
-        displayName = "Prism Silk",
-        categoryTag = "Colorido",
-        subtitle = "Ondas de seda cromática com glifos pastel luminosos",
+        displayName = "Prism Glass",
+        categoryTag = "Colorido 3D",
+        subtitle = "Ondas de vidro 3D refratado e cápsulas pastel",
         defaultWallpaper = WallpaperStyle.COLORFUL_AURORA,
         defaultFont = LauncherFont.JAKARTA_SANS,
-        defaultIconStyle = IconVisualStyle.VIBRANT_POP,
+        defaultIconStyle = IconVisualStyle.PASTEL_TONAL,
     ),
     CARTOON(
-        displayName = "Pop Brutal",
-        categoryTag = "Pop-Art & Toon",
-        subtitle = "Neo-brutalismo ilustrado, meio-tom e teclas táteis 3D",
+        displayName = "Wanderlust",
+        categoryTag = "Ilustrado",
+        subtitle = "Vale ilustrado ao entardecer com stickers suaves",
         defaultWallpaper = WallpaperStyle.CARTOON_SKY,
         defaultFont = LauncherFont.FREDOKA,
-        defaultIconStyle = IconVisualStyle.CARTOON_STICKER,
+        defaultIconStyle = IconVisualStyle.SOFT_STICKER,
     ),
     SOPHISTICATED(
         displayName = "Atelier Noir",
         categoryTag = "Sofisticado",
-        subtitle = "Ônix acetinado, relojoaria fina e dourado champagne",
+        subtitle = "Mármore negro, tipografia serif e traços champagne",
         defaultWallpaper = WallpaperStyle.SOPHISTICATED_NOIR,
         defaultFont = LauncherFont.PLAYFAIR_SERIF,
-        defaultIconStyle = IconVisualStyle.CHAMPAGNE_LUXE,
+        defaultIconStyle = IconVisualStyle.LAWN_LINE,
     ),
     CLASSIC_SYSTEM(
-        displayName = "Solis Transparente",
+        displayName = "Niagara Classic",
         categoryTag = "Sistema",
         subtitle = "Seu papel de parede do Android com transparência pura",
         defaultWallpaper = WallpaperStyle.SYSTEM_WALLPAPER,

@@ -63,6 +63,9 @@ class AppRepository(
 
     suspend fun setShowSearchIcon(show: Boolean) = preferencesDataSource.setShowSearchIcon(show)
 
+    suspend fun setHomeFavoritesOnly(favoritesOnly: Boolean) =
+        preferencesDataSource.setHomeFavoritesOnly(favoritesOnly)
+
     suspend fun setShowClock(show: Boolean) = preferencesDataSource.setShowClock(show)
 
     suspend fun setUse24HourFormat(use24Hour: Boolean) = preferencesDataSource.setUse24HourFormat(use24Hour)
