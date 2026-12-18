@@ -1,22 +1,21 @@
 package com.lucas.solis.core.ui
 
 import android.graphics.Bitmap
-import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
-import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,8 +24,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -34,69 +31,63 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.lucas.solis.core.model.IconVisualStyle
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
-private val PastelNeonColors = listOf(
+private val PastelAccentPalette = listOf(
     Color(0xFFFF7597),
     Color(0xFF5EEAD4),
     Color(0xFFFBBF24),
     Color(0xFFC084FC),
     Color(0xFF60A5FA),
-    Color(0xFFFB7185),
+    Color(0xFF34D399),
+    Color(0xFFFB923C),
 )
 
-private val NeoBrutalKeycapFills = listOf(
-    Color(0xFFFFE66D),
-    Color(0xFFA8E6CF),
-    Color(0xFFFFD3B6),
-    Color(0xFFDCEEFF),
-    Color(0xFFFFAAA5),
-    Color(0xFFD8CCFF),
+private val StickerAccentPalette = listOf(
+    Color(0xFFE05A47),
+    Color(0xFF2A9D8F),
+    Color(0xFFE76F51),
+    Color(0xFF3B82F6),
+    Color(0xFF8B5CF6),
+    Color(0xFFD97706),
+    Color(0xFFEC4899),
 )
 
-@Immutable
-private data class ExtractedIconBitmaps(
-    val fullColor: ImageBitmap,
-    val monochromeGlyph: ImageBitmap?,
-)
-
-private fun extractIconBitmaps(drawable: Drawable): ExtractedIconBitmaps {
-    val full = drawable.toBitmap(width = 144, height = 144).asImageBitmap()
-    val mono: ImageBitmap? = if (
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        drawable is AdaptiveIconDrawable
-    ) {
-        runCatching {
-            drawable.monochrome?.mutate()?.let { monoDrawable ->
-                // Adaptive monochrome icons have an 18% outer mask margin (18/108 on each side).
-                // Render at 160x160 and crop the centered 106x106 safe zone for crisp glyph proportions.
-                val raw = monoDrawable.toBitmap(width = 160, height = 160)
-                val inset = 27
-                val cropSize = 160 - inset * 2
-                Bitmap.createBitmap(raw, inset, inset, cropSize, cropSize).asImageBitmap()
+/**
+ * Samples a vibrant dominant accent color from an Android [Drawable], falling back to a
+ * deterministic palette color when the icon is monochrome or unavailable.
+ */
+private fun extractVibrantAccent(drawable: Drawable?, packageKey: String, palette: List<Color>): Color {
+    if (drawable != null) {
+        val sampled = runCatching {
+            val bmp = drawable.toBitmap(width = 24, height = 24, config = Bitmap.Config.ARGB_8888)
+            var bestColor: Color? = null
+            var bestScore = 0f
+            for (y in 4 until 20 step 2) {
+                for (x in 4 until 20 step 2) {
+                    val px = bmp.getPixel(x, y)
+                    val a = (px ushr 24) and 0xFF
+                    if (a < 180) continue
+                    val r = ((px ushr 16) and 0xFF) / 255f
+                    val g = ((px ushr 8) and 0xFF) / 255f
+                    val b = (px and 0xFF) / 255f
+                    val mx = max(r, max(g, b))
+                    val mn = min(r, min(g, b))
+                    val sat = if (mx == 0f) 0f else (mx - mn) / mx
+                    val score = sat * (0.4f + 0.6f * mx)
+                    if (sat > 0.28f && mx > 0.22f && score > bestScore) {
+                        bestScore = score
+                        bestColor = Color(r, g, b, 1f)
+                    }
+                }
             }
+            bestColor
         }.getOrNull()
-    } else {
-        null
+        if (sampled != null) return sampled
     }
-    return ExtractedIconBitmaps(fullColor = full, monochromeGlyph = mono)
-}
-
-@Composable
-private fun rememberDuotoneFilter(targetColor: Color): ColorFilter = remember(targetColor) {
-    val desat = ColorMatrix().apply { setToSaturation(0f) }
-    val rScale = (targetColor.red * 1.10f).coerceIn(0.18f, 1.15f)
-    val gScale = (targetColor.green * 1.10f).coerceIn(0.18f, 1.15f)
-    val bScale = (targetColor.blue * 1.10f).coerceIn(0.18f, 1.15f)
-    val tint = ColorMatrix(
-        floatArrayOf(
-            rScale, 0f, 0f, 0f, 0f,
-            0f, gScale, 0f, 0f, 0f,
-            0f, 0f, bScale, 0f, 0f,
-            0f, 0f, 0f, 1f, 0f,
-        ),
-    )
-    tint.timesAssign(desat)
-    ColorFilter.colorMatrix(tint)
+    val idx = abs(packageKey.hashCode()) % palette.size
+    return palette[idx]
 }
 
 /**
@@ -123,8 +114,8 @@ fun AppIconImage(
 }
 
 /**
- * Renders an app icon (or a vector drawable fallback such as Solis Sun) harmonized according to [IconVisualStyle].
- * On Android 13+, themed styles automatically leverage [AdaptiveIconDrawable.getMonochrome] for crisp vector glyphs.
+ * Renders an app icon styled with Niagara Anycons-inspired visual treatments powered by
+ * open-source Lawnicons vector drawables ([LawniconsCatalog]).
  */
 @Composable
 fun StyledAppIcon(
@@ -134,270 +125,188 @@ fun StyledAppIcon(
     iconStyle: IconVisualStyle,
     sizeDp: Int,
     packageKey: String = "",
+    label: String = "",
     modifier: Modifier = Modifier,
 ) {
     if (iconStyle == IconVisualStyle.HIDDEN) return
-    if (drawable == null && fallbackVectorRes == null) return
 
-    val extracted = remember(drawable) { drawable?.let { extractIconBitmaps(it) } }
+    val palette = LocalSolisPalette.current
     val iconSize = sizeDp.dp
-    val innerPad = (sizeDp * 0.17f).dp.coerceAtLeast(3.dp)
+    val lawnVectorRes = remember(packageKey, label, fallbackVectorRes) {
+        fallbackVectorRes ?: LawniconsCatalog.resolve(packageKey, label)
+    }
 
     when (iconStyle) {
-        IconVisualStyle.ORIGINAL -> {
-            Box(modifier = modifier.size(iconSize), contentAlignment = Alignment.Center) {
-                FullColorIconContent(
-                    extracted = extracted,
-                    fallbackVectorRes = fallbackVectorRes,
-                    contentDescription = contentDescription,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-
-        IconVisualStyle.FROSTED_GLASS -> {
-            val shape = RoundedCornerShape(percent = 30)
+        IconVisualStyle.LAWN_LINE -> {
+            // Pure borderless vector line icon floating directly over the wallpaper (Niagara Outlined style)
+            val tintColor = palette.iconLineTint
+            val glyphSize = (sizeDp * 0.78f).dp
             Box(
-                modifier = modifier
-                    .size(iconSize)
-                    .clip(shape)
-                    .background(Color.White.copy(alpha = 0.12f))
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.42f),
-                                Color.White.copy(alpha = 0.08f),
-                            ),
-                        ),
-                        shape = shape,
+                modifier = modifier.size(iconSize),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (palette.useTextShadow) {
+                    Image(
+                        painter = painterResource(id = lawnVectorRes),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(glyphSize)
+                            .offset(y = 1.dp),
+                        contentScale = ContentScale.Fit,
+                        colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.34f), BlendMode.SrcIn),
                     )
-                    .padding(innerPad * 0.85f),
-                contentAlignment = Alignment.Center,
-            ) {
-                FullColorIconContent(
-                    extracted = extracted,
-                    fallbackVectorRes = fallbackVectorRes,
+                }
+                Image(
+                    painter = painterResource(id = lawnVectorRes),
                     contentDescription = contentDescription,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.size(glyphSize),
+                    contentScale = ContentScale.Fit,
+                    colorFilter = ColorFilter.tint(tintColor, BlendMode.SrcIn),
                 )
             }
         }
 
-        IconVisualStyle.SOFT_NATURE -> {
-            val shape = RoundedCornerShape(percent = 32)
+        IconVisualStyle.NIAGARA_DOTS -> {
+            // Niagara Launcher signature distraction-free Minimal Dots
+            val dotColor = remember(drawable, packageKey) {
+                extractVibrantAccent(drawable, packageKey, PastelAccentPalette)
+            }
+            val dotDiameter = (sizeDp * 0.30f).coerceIn(7f, 13f).dp
+            val haloDiameter = (sizeDp * 0.52f).coerceIn(13f, 22f).dp
             Box(
                 modifier = modifier
-                    .size(iconSize)
-                    .clip(shape)
-                    .background(Color(0xD9162924))
-                    .border(1.dp, Color(0x6652796F), shape)
-                    .padding(innerPad),
+                    .width((sizeDp * 0.65f).dp)
+                    .height(iconSize),
                 contentAlignment = Alignment.Center,
             ) {
-                ThemedGlyphContent(
-                    extracted = extracted,
-                    fallbackVectorRes = fallbackVectorRes,
-                    glyphColor = Color(0xFFE2ECE7),
-                    contentDescription = contentDescription,
-                    modifier = Modifier.fillMaxSize(),
+                Box(
+                    modifier = Modifier
+                        .size(haloDiameter)
+                        .clip(CircleShape)
+                        .background(dotColor.copy(alpha = 0.24f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(dotDiameter)
+                        .clip(CircleShape)
+                        .background(dotColor),
                 )
             }
         }
 
-        IconVisualStyle.MONOCHROME_BW -> {
-            Box(
-                modifier = modifier
-                    .size(iconSize)
-                    .clip(CircleShape)
-                    .background(Color(0xEB141416))
-                    .border(1.dp, Color(0x38FFFFFF), CircleShape)
-                    .padding(innerPad),
-                contentAlignment = Alignment.Center,
-            ) {
-                ThemedGlyphContent(
-                    extracted = extracted,
-                    fallbackVectorRes = fallbackVectorRes,
-                    glyphColor = Color.White,
-                    contentDescription = contentDescription,
-                    modifier = Modifier.fillMaxSize(),
-                )
+        IconVisualStyle.SOFT_STICKER -> {
+            // Niagara Sticker: clean die-cut soft ivory sticker with vibrant tinted vector glyph
+            val accentColor = remember(drawable, packageKey) {
+                extractVibrantAccent(drawable, packageKey, StickerAccentPalette)
             }
-        }
-
-        IconVisualStyle.INK_OUTLINE -> {
-            val shape = RoundedCornerShape(percent = 30)
-            Box(
-                modifier = modifier
-                    .size(iconSize)
-                    .clip(shape)
-                    .background(Color(0xFFEAE6DC))
-                    .border(1.dp, Color(0x45141414), shape)
-                    .padding(innerPad),
-                contentAlignment = Alignment.Center,
-            ) {
-                ThemedGlyphContent(
-                    extracted = extracted,
-                    fallbackVectorRes = fallbackVectorRes,
-                    glyphColor = Color(0xFF141414),
-                    contentDescription = contentDescription,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-
-        IconVisualStyle.VIBRANT_POP -> {
-            val popColor = remember(packageKey) {
-                val idx = abs(packageKey.hashCode()) % PastelNeonColors.size
-                PastelNeonColors[idx]
-            }
-            val shape = RoundedCornerShape(percent = 32)
-            Box(
-                modifier = modifier
-                    .size(iconSize)
-                    .clip(shape)
-                    .background(popColor.copy(alpha = 0.18f))
-                    .border(1.2.dp, popColor.copy(alpha = 0.56f), shape)
-                    .padding(innerPad),
-                contentAlignment = Alignment.Center,
-            ) {
-                ThemedGlyphContent(
-                    extracted = extracted,
-                    fallbackVectorRes = fallbackVectorRes,
-                    glyphColor = popColor,
-                    contentDescription = contentDescription,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-
-        IconVisualStyle.CARTOON_STICKER -> {
-            val fillColor = remember(packageKey) {
-                val idx = abs(packageKey.hashCode()) % NeoBrutalKeycapFills.size
-                NeoBrutalKeycapFills[idx]
-            }
-            val shape = RoundedCornerShape(percent = 28)
-            val shadowOffset = if (sizeDp <= 24) 1.5.dp else 2.5.dp
-            val borderW = if (sizeDp <= 24) 1.3.dp else 1.8.dp
+            val shape = RoundedCornerShape(percent = 36)
+            val pad = (sizeDp * 0.19f).dp.coerceAtLeast(3.dp)
             Box(modifier = modifier.size(iconSize)) {
-                // Crisp Neo-Brutalist solid offset ink shadow
+                // Soft subtle drop shadow
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .offset(x = shadowOffset, y = shadowOffset)
+                        .offset(y = 1.5.dp)
                         .clip(shape)
-                        .background(Color(0xFF18181B)),
+                        .background(Color.Black.copy(alpha = 0.22f)),
                 )
-                // Tactile pastel pop keycap with bold ink outline
+                // Clean soft cream/white die-cut sticker card
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(shape)
-                        .background(fillColor)
-                        .border(borderW, Color(0xFF18181B), shape)
-                        .padding(innerPad),
+                        .background(Color(0xFFFFFDF8))
+                        .border(0.75.dp, Color.Black.copy(alpha = 0.08f), shape)
+                        .padding(pad),
                     contentAlignment = Alignment.Center,
                 ) {
-                    ThemedGlyphContent(
-                        extracted = extracted,
-                        fallbackVectorRes = fallbackVectorRes,
-                        glyphColor = Color(0xFF18181B),
+                    Image(
+                        painter = painterResource(id = lawnVectorRes),
                         contentDescription = contentDescription,
                         modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                        colorFilter = ColorFilter.tint(accentColor, BlendMode.SrcIn),
                     )
                 }
             }
         }
 
-        IconVisualStyle.CHAMPAGNE_LUXE -> {
-            val shape = RoundedCornerShape(percent = 28)
+        IconVisualStyle.PASTEL_TONAL -> {
+            // Borderless Material You soft tonal capsule with matching pastel vector glyph
+            val pastelColor = remember(packageKey) {
+                val idx = abs(packageKey.hashCode()) % PastelAccentPalette.size
+                PastelAccentPalette[idx]
+            }
+            val shape = RoundedCornerShape(percent = 35)
+            val pad = (sizeDp * 0.20f).dp.coerceAtLeast(3.dp)
             Box(
                 modifier = modifier
                     .size(iconSize)
                     .clip(shape)
-                    .background(Color(0xEB13161F))
-                    .border(0.9.dp, Color(0x78C9A85C), shape)
-                    .padding(innerPad),
+                    .background(pastelColor.copy(alpha = 0.20f))
+                    .padding(pad),
                 contentAlignment = Alignment.Center,
             ) {
-                ThemedGlyphContent(
-                    extracted = extracted,
-                    fallbackVectorRes = fallbackVectorRes,
-                    glyphColor = Color(0xFFE6C97A),
+                Image(
+                    painter = painterResource(id = lawnVectorRes),
                     contentDescription = contentDescription,
                     modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                    colorFilter = ColorFilter.tint(pastelColor, BlendMode.SrcIn),
                 )
             }
         }
 
+        IconVisualStyle.FROSTED_GLASS -> {
+            // Translucent frosted squircle with ultra-fine specular edge + crisp Lawnicons vector glyph
+            val shape = RoundedCornerShape(percent = 32)
+            val pad = (sizeDp * 0.20f).dp.coerceAtLeast(3.dp)
+            val glassTint = if (palette.useDarkText) Color.Black.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.12f)
+            val edgeStart = if (palette.useDarkText) Color.Black.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.36f)
+            val edgeEnd = if (palette.useDarkText) Color.Black.copy(alpha = 0.04f) else Color.White.copy(alpha = 0.06f)
+
+            Box(
+                modifier = modifier
+                    .size(iconSize)
+                    .clip(shape)
+                    .background(glassTint)
+                    .border(
+                        width = 0.8.dp,
+                        brush = Brush.linearGradient(colors = listOf(edgeStart, edgeEnd)),
+                        shape = shape,
+                    )
+                    .padding(pad),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(id = lawnVectorRes),
+                    contentDescription = contentDescription,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                    colorFilter = ColorFilter.tint(palette.iconLineTint, BlendMode.SrcIn),
+                )
+            }
+        }
+
+        IconVisualStyle.ORIGINAL -> {
+            Box(modifier = modifier.size(iconSize), contentAlignment = Alignment.Center) {
+                if (drawable != null) {
+                    AppIconImage(
+                        drawable = drawable,
+                        contentDescription = contentDescription,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = lawnVectorRes),
+                        contentDescription = contentDescription,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                    )
+                }
+            }
+        }
+
         IconVisualStyle.HIDDEN -> Unit
-    }
-}
-
-@Composable
-private fun FullColorIconContent(
-    extracted: ExtractedIconBitmaps?,
-    @DrawableRes fallbackVectorRes: Int?,
-    contentDescription: String?,
-    modifier: Modifier = Modifier,
-) {
-    if (extracted != null) {
-        Image(
-            bitmap = extracted.fullColor,
-            contentDescription = contentDescription,
-            modifier = modifier,
-            contentScale = ContentScale.Fit,
-        )
-    } else if (fallbackVectorRes != null) {
-        Image(
-            painter = painterResource(id = fallbackVectorRes),
-            contentDescription = contentDescription,
-            modifier = modifier,
-            contentScale = ContentScale.Fit,
-        )
-    }
-}
-
-@Composable
-private fun ThemedGlyphContent(
-    extracted: ExtractedIconBitmaps?,
-    @DrawableRes fallbackVectorRes: Int?,
-    glyphColor: Color,
-    contentDescription: String?,
-    modifier: Modifier = Modifier,
-) {
-    val srcInTint = remember(glyphColor) { ColorFilter.tint(glyphColor, BlendMode.SrcIn) }
-    val duotoneFallback = rememberDuotoneFilter(glyphColor)
-
-    when {
-        extracted?.monochromeGlyph != null -> {
-            Image(
-                bitmap = extracted.monochromeGlyph,
-                contentDescription = contentDescription,
-                modifier = modifier,
-                contentScale = ContentScale.Fit,
-                colorFilter = srcInTint,
-            )
-        }
-
-        extracted != null -> {
-            Image(
-                bitmap = extracted.fullColor,
-                contentDescription = contentDescription,
-                modifier = modifier,
-                contentScale = ContentScale.Fit,
-                colorFilter = duotoneFallback,
-            )
-        }
-
-        fallbackVectorRes != null -> {
-            Image(
-                painter = painterResource(id = fallbackVectorRes),
-                contentDescription = contentDescription,
-                modifier = modifier,
-                contentScale = ContentScale.Fit,
-                colorFilter = srcInTint,
-            )
-        }
     }
 }
