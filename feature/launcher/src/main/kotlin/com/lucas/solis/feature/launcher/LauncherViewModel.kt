@@ -7,6 +7,15 @@ import androidx.lifecycle.viewModelScope
 import com.lucas.solis.core.data.AppRepository
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.IconSizeScale
+import com.lucas.solis.core.model.IconVisualStyle
+import com.lucas.solis.core.model.LauncherFont
+import com.lucas.solis.core.model.LauncherPreferences
+import com.lucas.solis.core.model.LauncherStylePreset
+import com.lucas.solis.core.model.ListAlignment
+import com.lucas.solis.core.model.ListDensity
+import com.lucas.solis.core.model.TextSizeScale
+import com.lucas.solis.core.model.WallpaperStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -15,7 +24,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * Coordinates installed apps, favorites, search filtering, and alphabet rail indexing.
+ * Coordinates installed apps, favorites, search filtering, alphabet rail indexing,
+ * and full visual customization preferences.
  */
 class LauncherViewModel(
     private val repository: AppRepository,
@@ -36,7 +46,7 @@ class LauncherViewModel(
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val allApps = values[0] as List<AppInfo>
-        val prefs = values[1] as com.lucas.solis.core.model.LauncherPreferences
+        val prefs = values[1] as LauncherPreferences
         val query = values[2] as String
         val searching = values[3] as Boolean
         val selectedApp = values[4] as AppInfo?
@@ -47,14 +57,22 @@ class LauncherViewModel(
         val hiddenApps = allApps.filter { it.packageName in prefs.hiddenPackages }
         val visibleApps = allApps.filter { it.packageName !in prefs.hiddenPackages }
 
-        val filtered = if (query.isBlank()) {
+        val trimmedQuery = query.trim()
+        val filtered = if (trimmedQuery.isEmpty()) {
             visibleApps
         } else {
-            val q = query.trim()
-            allApps.filter { it.label.contains(q, ignoreCase = true) }
+            allApps.filter { it.label.contains(trimmedQuery, ignoreCase = true) }
         }
 
+        val matchesSolisEntry = trimmedQuery.isNotEmpty() && (
+            "solis launcher".contains(trimmedQuery, ignoreCase = true) ||
+                "configurações".contains(trimmedQuery, ignoreCase = true) ||
+                "configuracoes".contains(trimmedQuery, ignoreCase = true) ||
+                "temas".contains(trimmedQuery, ignoreCase = true)
+            )
+
         val (letters, letterToIndex) = buildAlphabetIndex(
+            showClock = prefs.showClock,
             favoritesCount = favorites.size,
             visibleApps = visibleApps,
         )
@@ -64,6 +82,7 @@ class LauncherViewModel(
             visibleApps = visibleApps,
             hiddenApps = hiddenApps,
             filteredApps = filtered,
+            showSolisSettingsInSearch = matchesSolisEntry,
             availableLetters = letters,
             letterToListIndex = letterToIndex,
             searchQuery = query,
@@ -87,6 +106,14 @@ class LauncherViewModel(
             searchQuery.value = ""
             isSearching.value = false
         }
+    }
+
+    fun onOpenSolisSettings() {
+        if (isSearching.value) {
+            searchQuery.value = ""
+            isSearching.value = false
+        }
+        isSettingsOpen.value = true
     }
 
     fun onAppLongClick(app: AppInfo) {
@@ -133,9 +160,14 @@ class LauncherViewModel(
     }
 
     fun onSearchSubmit() {
-        val results = uiState.value.filteredApps
-        if (results.size == 1) {
-            onAppClick(results.first())
+        val current = uiState.value
+        when {
+            current.filteredApps.size == 1 && !current.showSolisSettingsInSearch -> {
+                onAppClick(current.filteredApps.first())
+            }
+            current.filteredApps.isEmpty() && current.showSolisSettingsInSearch -> {
+                onOpenSolisSettings()
+            }
         }
     }
 
@@ -143,30 +175,74 @@ class LauncherViewModel(
         isSettingsOpen.value = open
     }
 
-    fun setAlphabetSide(side: AlphabetSide) {
-        viewModelScope.launch {
-            repository.setAlphabetSide(side)
-        }
+    fun applyStylePreset(preset: LauncherStylePreset) {
+        viewModelScope.launch { repository.applyStylePreset(preset) }
     }
 
-    fun setShowAppIcons(show: Boolean) {
-        viewModelScope.launch {
-            repository.setShowAppIcons(show)
-        }
+    fun setWallpaperStyle(style: WallpaperStyle) {
+        viewModelScope.launch { repository.setWallpaperStyle(style) }
+    }
+
+    fun setFontStyle(font: LauncherFont) {
+        viewModelScope.launch { repository.setFontStyle(font) }
+    }
+
+    fun setIconStyle(style: IconVisualStyle) {
+        viewModelScope.launch { repository.setIconStyle(style) }
+    }
+
+    fun setAlphabetSide(side: AlphabetSide) {
+        viewModelScope.launch { repository.setAlphabetSide(side) }
+    }
+
+    fun setAlphabetAlwaysVisible(alwaysVisible: Boolean) {
+        viewModelScope.launch { repository.setAlphabetAlwaysVisible(alwaysVisible) }
+    }
+
+    fun setShowSearchIcon(show: Boolean) {
+        viewModelScope.launch { repository.setShowSearchIcon(show) }
+    }
+
+    fun setShowClock(show: Boolean) {
+        viewModelScope.launch { repository.setShowClock(show) }
+    }
+
+    fun setUse24HourFormat(use24Hour: Boolean) {
+        viewModelScope.launch { repository.setUse24HourFormat(use24Hour) }
+    }
+
+    fun setListDensity(density: ListDensity) {
+        viewModelScope.launch { repository.setListDensity(density) }
+    }
+
+    fun setListAlignment(alignment: ListAlignment) {
+        viewModelScope.launch { repository.setListAlignment(alignment) }
+    }
+
+    fun setTextSizeScale(scale: TextSizeScale) {
+        viewModelScope.launch { repository.setTextSizeScale(scale) }
+    }
+
+    fun setIconSizeScale(scale: IconSizeScale) {
+        viewModelScope.launch { repository.setIconSizeScale(scale) }
+    }
+
+    fun resetCustomizationToDefaults() {
+        viewModelScope.launch { repository.resetCustomizationToDefaults() }
     }
 
     companion object {
         /**
          * Computes the LazyColumn item index for each section letter, accounting for the
-         * clock header and favorites section that precede the alphabetical list.
+         * optional clock header and favorites section that precede the alphabetical list.
          */
         internal fun buildAlphabetIndex(
+            showClock: Boolean = true,
             favoritesCount: Int,
             visibleApps: List<AppInfo>,
         ): Pair<List<Char>, Map<Char, Int>> {
-            // Item 0: ClockHeader
-            // If favorites > 0: Favorites header (1) + favoritesCount items
-            var offset = 1 + if (favoritesCount > 0) (1 + favoritesCount) else 0
+            var offset = (if (showClock) 1 else 0) +
+                if (favoritesCount > 0) (1 + favoritesCount) else 0
 
             val letters = mutableListOf<Char>()
             val indexMap = linkedMapOf<Char, Int>()

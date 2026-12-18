@@ -11,6 +11,7 @@ data class LauncherUiState(
     val visibleApps: List<AppInfo> = emptyList(),
     val hiddenApps: List<AppInfo> = emptyList(),
     val filteredApps: List<AppInfo> = emptyList(),
+    val showSolisSettingsInSearch: Boolean = false,
     val availableLetters: List<Char> = emptyList(),
     val letterToListIndex: Map<Char, Int> = emptyMap(),
     val searchQuery: String = "",

@@ -1,13 +1,14 @@
 package com.lucas.solis.feature.launcher
 
-import android.content.Intent
 import android.graphics.drawable.Drawable
-import android.provider.Settings
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -35,25 +35,22 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,21 +64,33 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AppInfo
-import com.lucas.solis.core.ui.AppIconImage
+import com.lucas.solis.core.model.IconVisualStyle
+import com.lucas.solis.core.model.ListAlignment
+import com.lucas.solis.core.ui.LocalSolisPalette
 import com.lucas.solis.core.ui.SolisClockHeader
+import com.lucas.solis.core.ui.SolisWallpaperBackground
+import com.lucas.solis.core.ui.StyledAppIcon
 import kotlinx.coroutines.launch
+import com.lucas.solis.core.ui.R as CoreUiR
 
 /**
- * Main Niagara-inspired home screen for Solis Launcher.
+ * Main Niagara-inspired home screen for Solis Launcher with custom style suites,
+ * compact hidden-by-default A-Z rail, pull-down search, and the dedicated
+ * "Solis Launcher" settings entry at the bottom of the app list.
  */
 @Composable
 fun LauncherScreen(
@@ -89,185 +98,330 @@ fun LauncherScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val prefs = state.preferences
+    val palette = LocalSolisPalette.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     var activeLetter by remember { mutableStateOf<Char?>(null) }
 
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
-    val railOnRight = state.preferences.alphabetSide == AlphabetSide.RIGHT
+    val railOnRight = prefs.alphabetSide == AlphabetSide.RIGHT
+    val centeredList = prefs.listAlignment == ListAlignment.CENTER
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(safePadding),
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Top bar: search field when active, otherwise subtle Search & Settings actions
-            if (state.isSearching) {
-                SearchBarRow(
-                    query = state.searchQuery,
-                    onQueryChange = viewModel::onSearchQueryChange,
-                    onSubmit = viewModel::onSearchSubmit,
-                    onClose = { viewModel.onSearchToggle(false) },
-                )
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    IconButton(onClick = { viewModel.onSearchToggle(true) }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = "Buscar apps",
-                            tint = Color.White.copy(alpha = 0.85f),
-                        )
+    // Pull-down gesture at the top of the app list opens Search
+    val pullThresholdPx = with(LocalDensity.current) { 110.dp.toPx() }
+    var pullAccumulator by remember { mutableFloatStateOf(0f) }
+    val pullToSearchConnection = remember(listState, pullThresholdPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val atTop = listState.firstVisibleItemIndex == 0 &&
+                    listState.firstVisibleItemScrollOffset == 0
+                if (source == NestedScrollSource.UserInput && atTop && available.y > 0f) {
+                    pullAccumulator += available.y
+                    if (pullAccumulator >= pullThresholdPx) {
+                        pullAccumulator = 0f
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.onSearchToggle(true)
                     }
-                    IconButton(onClick = { viewModel.setSettingsOpen(true) }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Configurações do Solis",
-                            tint = Color.White.copy(alpha = 0.85f),
-                        )
-                    }
+                } else if (available.y < 0f) {
+                    pullAccumulator = 0f
                 }
+                return Offset.Zero
             }
 
-            // Main content area: list + A-Z rail
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                val listStartPadding = if (railOnRight) 24.dp else 48.dp
-                val listEndPadding = if (railOnRight) 48.dp else 24.dp
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                pullAccumulator = 0f
+                return Velocity.Zero
+            }
+        }
+    }
 
-                if (state.isSearching && state.searchQuery.isNotBlank()) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = listStartPadding,
-                            end = listEndPadding,
-                            top = 8.dp,
-                            bottom = 32.dp,
-                        ),
+    Box(modifier = modifier.fillMaxSize()) {
+        // Edge-to-edge wallpaper background
+        SolisWallpaperBackground(
+            wallpaperStyle = prefs.wallpaperStyle,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(safePadding),
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Top area: Search bar when active, or optional Search button (no Settings gear!)
+                if (state.isSearching) {
+                    SearchBarRow(
+                        query = state.searchQuery,
+                        onQueryChange = viewModel::onSearchQueryChange,
+                        onSubmit = viewModel::onSearchSubmit,
+                        onClose = { viewModel.onSearchToggle(false) },
+                    )
+                } else if (prefs.showSearchIcon) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.End,
                     ) {
-                        items(
-                            items = state.filteredApps,
-                            key = { "search_${it.componentKey}" },
-                        ) { app ->
-                            AppListRow(
-                                app = app,
-                                showIcon = state.preferences.showAppIcons,
-                                icon = viewModel.getAppIcon(app.packageName),
-                                onClick = { viewModel.onAppClick(app) },
-                                onLongClick = { viewModel.onAppLongClick(app) },
+                        IconButton(onClick = { viewModel.onSearchToggle(true) }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Buscar apps",
+                                tint = palette.textPrimary.copy(alpha = 0.85f),
                             )
                         }
                     }
-                } else {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = listStartPadding,
-                            end = listEndPadding,
-                            top = 8.dp,
-                            bottom = 48.dp,
-                        ),
-                    ) {
-                        item(key = "clock_header") {
-                            SolisClockHeader(
-                                modifier = Modifier.padding(top = 12.dp, bottom = 28.dp),
-                            )
-                        }
+                }
 
-                        if (state.favorites.isNotEmpty()) {
-                            item(key = "favorites_header") {
-                                SectionHeader(title = "Favoritos")
-                            }
+                // Main content area: list + compact A-Z rail
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .nestedScroll(pullToSearchConnection),
+                ) {
+                    val listStartPadding = when {
+                        centeredList -> 36.dp
+                        railOnRight -> 24.dp
+                        else -> 46.dp
+                    }
+                    val listEndPadding = when {
+                        centeredList -> 36.dp
+                        railOnRight -> 46.dp
+                        else -> 24.dp
+                    }
+                    val rowVerticalPad = prefs.listDensity.verticalPaddingDp.dp
+
+                    if (state.isSearching && state.searchQuery.isNotBlank()) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = listStartPadding,
+                                end = listEndPadding,
+                                top = 8.dp,
+                                bottom = 32.dp,
+                            ),
+                        ) {
                             items(
-                                items = state.favorites,
-                                key = { "fav_${it.componentKey}" },
+                                items = state.filteredApps,
+                                key = { "search_${it.componentKey}" },
                             ) { app ->
                                 AppListRow(
-                                    app = app,
-                                    showIcon = state.preferences.showAppIcons,
+                                    label = app.label,
+                                    packageKey = app.packageName,
                                     icon = viewModel.getAppIcon(app.packageName),
+                                    iconStyle = prefs.iconStyle,
+                                    iconSizeDp = prefs.iconSizeScale.sizeDp,
+                                    verticalPadding = rowVerticalPad,
+                                    centered = centeredList,
                                     onClick = { viewModel.onAppClick(app) },
                                     onLongClick = { viewModel.onAppLongClick(app) },
                                 )
                             }
-                        }
 
-                        var currentLetter: Char? = null
-                        for (app in state.visibleApps) {
-                            if (app.indexLetter != currentLetter) {
-                                currentLetter = app.indexLetter
-                                val headerChar = currentLetter
-                                item(key = "header_$headerChar") {
-                                    SectionHeader(
-                                        title = headerChar.toString(),
-                                        modifier = Modifier.padding(top = 16.dp),
+                            if (state.showSolisSettingsInSearch) {
+                                item(key = "search_solis_settings") {
+                                    AppListRow(
+                                        label = "Solis Launcher",
+                                        packageKey = "com.lucas.solis",
+                                        icon = null,
+                                        fallbackVectorRes = CoreUiR.drawable.ic_solis_sun,
+                                        iconStyle = prefs.iconStyle,
+                                        iconSizeDp = prefs.iconSizeScale.sizeDp,
+                                        verticalPadding = rowVerticalPad,
+                                        centered = centeredList,
+                                        onClick = viewModel::onOpenSolisSettings,
+                                        onLongClick = viewModel::onOpenSolisSettings,
                                     )
                                 }
                             }
-                            item(key = "app_${app.componentKey}") {
+                        }
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = listStartPadding,
+                                end = listEndPadding,
+                                top = 8.dp,
+                                bottom = 48.dp,
+                            ),
+                        ) {
+                            if (prefs.showClock) {
+                                item(key = "clock_header") {
+                                    SolisClockHeader(
+                                        use24HourFormat = prefs.use24HourFormat,
+                                        horizontalAlignment = if (centeredList) {
+                                            Alignment.CenterHorizontally
+                                        } else {
+                                            Alignment.Start
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 12.dp, bottom = 28.dp),
+                                    )
+                                }
+                            }
+
+                            if (state.favorites.isNotEmpty()) {
+                                item(key = "favorites_header") {
+                                    SectionHeader(
+                                        title = "Favoritos",
+                                        centered = centeredList,
+                                    )
+                                }
+                                items(
+                                    items = state.favorites,
+                                    key = { "fav_${it.componentKey}" },
+                                ) { app ->
+                                    AppListRow(
+                                        label = app.label,
+                                        packageKey = app.packageName,
+                                        icon = viewModel.getAppIcon(app.packageName),
+                                        iconStyle = prefs.iconStyle,
+                                        iconSizeDp = prefs.iconSizeScale.sizeDp,
+                                        verticalPadding = rowVerticalPad,
+                                        centered = centeredList,
+                                        onClick = { viewModel.onAppClick(app) },
+                                        onLongClick = { viewModel.onAppLongClick(app) },
+                                    )
+                                }
+                            }
+
+                            var currentLetter: Char? = null
+                            for (app in state.visibleApps) {
+                                if (app.indexLetter != currentLetter) {
+                                    currentLetter = app.indexLetter
+                                    val headerChar = currentLetter
+                                    item(key = "header_$headerChar") {
+                                        SectionHeader(
+                                            title = headerChar.toString(),
+                                            centered = centeredList,
+                                            modifier = Modifier.padding(top = 16.dp),
+                                        )
+                                    }
+                                }
+                                item(key = "app_${app.componentKey}") {
+                                    AppListRow(
+                                        label = app.label,
+                                        packageKey = app.packageName,
+                                        icon = viewModel.getAppIcon(app.packageName),
+                                        iconStyle = prefs.iconStyle,
+                                        iconSizeDp = prefs.iconSizeScale.sizeDp,
+                                        verticalPadding = rowVerticalPad,
+                                        centered = centeredList,
+                                        onClick = { viewModel.onAppClick(app) },
+                                        onLongClick = { viewModel.onAppLongClick(app) },
+                                    )
+                                }
+                            }
+
+                            // Dedicated "Solis Launcher" entry at the very end of the list
+                            item(key = "solis_section_header") {
+                                SectionHeader(
+                                    title = "Solis",
+                                    centered = centeredList,
+                                    modifier = Modifier.padding(top = 22.dp),
+                                )
+                            }
+                            item(key = "solis_launcher_entry") {
                                 AppListRow(
-                                    app = app,
-                                    showIcon = state.preferences.showAppIcons,
-                                    icon = viewModel.getAppIcon(app.packageName),
-                                    onClick = { viewModel.onAppClick(app) },
-                                    onLongClick = { viewModel.onAppLongClick(app) },
+                                    label = "Solis Launcher",
+                                    packageKey = "com.lucas.solis",
+                                    icon = null,
+                                    fallbackVectorRes = CoreUiR.drawable.ic_solis_sun,
+                                    iconStyle = prefs.iconStyle,
+                                    iconSizeDp = prefs.iconSizeScale.sizeDp,
+                                    verticalPadding = rowVerticalPad,
+                                    centered = centeredList,
+                                    onClick = viewModel::onOpenSolisSettings,
+                                    onLongClick = viewModel::onOpenSolisSettings,
                                 )
                             }
                         }
-                    }
 
-                    AlphabetRail(
-                        letters = state.availableLetters,
-                        activeLetter = activeLetter,
-                        onLetterSelected = { letter ->
-                            activeLetter = letter
-                            val targetIndex = state.letterToListIndex[letter]
-                            if (targetIndex != null) {
-                                scope.launch {
-                                    listState.scrollToItem(targetIndex)
+                        AlphabetRail(
+                            letters = state.availableLetters,
+                            activeLetter = activeLetter,
+                            alwaysVisible = prefs.alphabetAlwaysVisible,
+                            onLetterSelected = { letter ->
+                                activeLetter = letter
+                                val targetIndex = state.letterToListIndex[letter]
+                                if (targetIndex != null) {
+                                    scope.launch {
+                                        listState.scrollToItem(targetIndex)
+                                    }
                                 }
-                            }
-                        },
-                        onInteractionEnd = { activeLetter = null },
-                        modifier = Modifier
-                            .align(if (railOnRight) Alignment.CenterEnd else Alignment.CenterStart)
-                            .padding(horizontal = 4.dp),
-                    )
+                            },
+                            onInteractionEnd = { activeLetter = null },
+                            modifier = Modifier
+                                .align(if (railOnRight) Alignment.CenterEnd else Alignment.CenterStart)
+                                .padding(horizontal = 4.dp),
+                        )
 
-                    Box(
-                        modifier = Modifier
-                            .align(if (railOnRight) Alignment.CenterEnd else Alignment.CenterStart)
-                            .padding(
-                                end = if (railOnRight) 56.dp else 0.dp,
-                                start = if (railOnRight) 0.dp else 56.dp,
-                            ),
-                    ) {
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = activeLetter != null,
-                            enter = fadeIn(),
-                            exit = fadeOut(),
+                        Box(
+                            modifier = Modifier
+                                .align(if (railOnRight) Alignment.CenterEnd else Alignment.CenterStart)
+                                .padding(
+                                    end = if (railOnRight) 56.dp else 0.dp,
+                                    start = if (railOnRight) 0.dp else 56.dp,
+                                ),
                         ) {
-                            activeLetter?.let { letter ->
-                                AlphabetPreviewBubble(letter = letter)
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = activeLetter != null,
+                                enter = fadeIn(),
+                                exit = fadeOut(),
+                            ) {
+                                activeLetter?.let { letter ->
+                                    AlphabetPreviewBubble(letter = letter)
+                                }
                             }
                         }
                     }
                 }
             }
         }
+
+        // Full-screen Solis Settings overlay
+        AnimatedVisibility(
+            visible = state.isSettingsOpen,
+            enter = fadeIn() + slideInVertically(initialOffsetY = { it / 12 }),
+            exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 12 }),
+        ) {
+            SolisSettingsScreen(
+                preferences = prefs,
+                favorites = state.favorites,
+                hiddenApps = state.hiddenApps,
+                onApplyPreset = viewModel::applyStylePreset,
+                onWallpaperChange = viewModel::setWallpaperStyle,
+                onIconStyleChange = viewModel::setIconStyle,
+                onFontChange = viewModel::setFontStyle,
+                onTextSizeChange = viewModel::setTextSizeScale,
+                onIconSizeChange = viewModel::setIconSizeScale,
+                onAlphabetAlwaysVisibleChange = viewModel::setAlphabetAlwaysVisible,
+                onAlphabetSideChange = viewModel::setAlphabetSide,
+                onShowClockChange = viewModel::setShowClock,
+                onUse24HourChange = viewModel::setUse24HourFormat,
+                onShowSearchIconChange = viewModel::setShowSearchIcon,
+                onListAlignmentChange = viewModel::setListAlignment,
+                onListDensityChange = viewModel::setListDensity,
+                onRemoveFavorite = viewModel::toggleFavorite,
+                onUnhideApp = viewModel::toggleHidden,
+                onResetToDefaults = viewModel::resetCustomizationToDefaults,
+                onBack = { viewModel.setSettingsOpen(false) },
+            )
+        }
     }
 
     state.selectedAppForMenu?.let { app ->
-        val isFav = app.packageName in state.preferences.favoritePackages
-        val isHidden = app.packageName in state.preferences.hiddenPackages
+        val isFav = app.packageName in prefs.favoritePackages
+        val isHidden = app.packageName in prefs.hiddenPackages
         AppContextMenuDialog(
             app = app,
             icon = viewModel.getAppIcon(app.packageName),
+            iconStyle = prefs.iconStyle,
             isFavorite = isFav,
             isHidden = isHidden,
             onToggleFavorite = { viewModel.toggleFavorite(app) },
@@ -275,18 +429,6 @@ fun LauncherScreen(
             onAppInfo = { viewModel.openAppInfo(app) },
             onUninstall = { viewModel.uninstallApp(app) },
             onDismiss = viewModel::dismissAppMenu,
-        )
-    }
-
-    if (state.isSettingsOpen) {
-        SolisSettingsDialog(
-            alphabetSide = state.preferences.alphabetSide,
-            showAppIcons = state.preferences.showAppIcons,
-            hiddenApps = state.hiddenApps,
-            onAlphabetSideChange = viewModel::setAlphabetSide,
-            onShowAppIconsChange = viewModel::setShowAppIcons,
-            onUnhideApp = viewModel::toggleHidden,
-            onDismiss = { viewModel.setSettingsOpen(false) },
         )
     }
 }
@@ -298,6 +440,7 @@ private fun SearchBarRow(
     onSubmit: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val palette = LocalSolisPalette.current
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
@@ -306,26 +449,34 @@ private fun SearchBarRow(
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        placeholder = { Text("Buscar app...") },
+        placeholder = { Text("Buscar app ou Solis...", color = palette.textSecondary) },
         singleLine = true,
         leadingIcon = {
-            Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = palette.accent,
+            )
         },
         trailingIcon = {
             IconButton(onClick = onClose) {
-                Icon(imageVector = Icons.Rounded.Close, contentDescription = "Fechar busca")
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Fechar busca",
+                    tint = palette.textPrimary,
+                )
             }
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = { onSubmit() }),
         shape = RoundedCornerShape(24.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surface,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
-            focusedTextColor = Color.White,
-            unfocusedTextColor = Color.White,
+            focusedContainerColor = palette.surface,
+            unfocusedContainerColor = palette.surface,
+            focusedBorderColor = if (palette.isCartoon) palette.borderColor else palette.accent,
+            unfocusedBorderColor = palette.borderColor,
+            focusedTextColor = palette.textPrimary,
+            unfocusedTextColor = palette.textPrimary,
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -337,32 +488,50 @@ private fun SearchBarRow(
 @Composable
 private fun SectionHeader(
     title: String,
+    centered: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelMedium.copy(
-            color = MaterialTheme.colorScheme.primary,
-            letterSpacing = 1.sp,
-        ),
-        modifier = modifier.padding(vertical = 6.dp),
-    )
+    val palette = LocalSolisPalette.current
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium.copy(
+                color = palette.accent,
+                letterSpacing = 1.sp,
+            ),
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppListRow(
-    app: AppInfo,
-    showIcon: Boolean,
+    label: String,
+    packageKey: String,
     icon: Drawable?,
+    @DrawableRes fallbackVectorRes: Int? = null,
+    iconStyle: IconVisualStyle,
+    iconSizeDp: Int,
+    verticalPadding: androidx.compose.ui.unit.Dp,
+    centered: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val textShadow = Shadow(
-        color = Color.Black.copy(alpha = 0.55f),
-        offset = Offset(0f, 1.5f),
-        blurRadius = 6f,
-    )
+    val palette = LocalSolisPalette.current
+    val textShadow = if (palette.useTextShadow) {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.55f),
+            offset = Offset(0f, 1.5f),
+            blurRadius = 6f,
+        )
+    } else {
+        null
+    }
 
     Row(
         modifier = Modifier
@@ -372,20 +541,27 @@ private fun AppListRow(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(vertical = 10.dp, horizontal = 4.dp),
+            .padding(vertical = verticalPadding, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
     ) {
-        if (showIcon) {
-            AppIconImage(
+        if (iconStyle != IconVisualStyle.HIDDEN) {
+            StyledAppIcon(
                 drawable = icon,
-                contentDescription = app.label,
-                modifier = Modifier.size(34.dp),
+                fallbackVectorRes = fallbackVectorRes,
+                contentDescription = label,
+                iconStyle = iconStyle,
+                sizeDp = iconSizeDp,
+                packageKey = packageKey,
             )
             Spacer(modifier = Modifier.width(14.dp))
         }
         Text(
-            text = app.label,
-            style = MaterialTheme.typography.bodyLarge.copy(shadow = textShadow),
+            text = label,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                color = palette.textPrimary,
+                shadow = textShadow,
+            ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -396,6 +572,7 @@ private fun AppListRow(
 private fun AppContextMenuDialog(
     app: AppInfo,
     icon: Drawable?,
+    iconStyle: IconVisualStyle,
     isFavorite: Boolean,
     isHidden: Boolean,
     onToggleFavorite: () -> Unit,
@@ -404,19 +581,31 @@ private fun AppContextMenuDialog(
     onUninstall: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val palette = LocalSolisPalette.current
+    val dialogShape = RoundedCornerShape(20.dp)
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = palette.surface,
+        shape = dialogShape,
+        modifier = if (palette.isCartoon) {
+            Modifier.border(2.dp, palette.borderColor, dialogShape)
+        } else {
+            Modifier
+        },
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AppIconImage(
+                StyledAppIcon(
                     drawable = icon,
                     contentDescription = app.label,
-                    modifier = Modifier.size(32.dp),
+                    iconStyle = if (iconStyle == IconVisualStyle.HIDDEN) IconVisualStyle.ORIGINAL else iconStyle,
+                    sizeDp = 34,
+                    packageKey = app.packageName,
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = app.label,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -448,7 +637,7 @@ private fun AppContextMenuDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Fechar")
+                Text("Fechar", color = palette.accent)
             }
         },
     )
@@ -461,6 +650,7 @@ private fun ContextMenuActionRow(
     label: String,
     onClick: () -> Unit,
 ) {
+    val palette = LocalSolisPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -472,118 +662,10 @@ private fun ContextMenuActionRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = palette.accent,
             modifier = Modifier.size(22.dp),
         )
         Spacer(modifier = Modifier.width(14.dp))
-        Text(text = label, color = Color.White, fontSize = 15.sp)
+        Text(text = label, color = palette.textPrimary, fontSize = 15.sp)
     }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun SolisSettingsDialog(
-    alphabetSide: AlphabetSide,
-    showAppIcons: Boolean,
-    hiddenApps: List<AppInfo>,
-    onAlphabetSideChange: (AlphabetSide) -> Unit,
-    onShowAppIconsChange: (Boolean) -> Unit,
-    onUnhideApp: (AppInfo) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("Solis Launcher") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = "Lado da barra A–Z",
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { onAlphabetSideChange(AlphabetSide.LEFT) },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(
-                            text = "Esquerda",
-                            fontWeight = if (alphabetSide == AlphabetSide.LEFT) FontWeight.Bold else FontWeight.Normal,
-                            color = if (alphabetSide == AlphabetSide.LEFT) MaterialTheme.colorScheme.primary else Color.White,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { onAlphabetSideChange(AlphabetSide.RIGHT) },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(
-                            text = "Direita",
-                            fontWeight = if (alphabetSide == AlphabetSide.RIGHT) FontWeight.Bold else FontWeight.Normal,
-                            color = if (alphabetSide == AlphabetSide.RIGHT) MaterialTheme.colorScheme.primary else Color.White,
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("Mostrar ícones dos apps", color = Color.White)
-                    Switch(
-                        checked = showAppIcons,
-                        onCheckedChange = onShowAppIconsChange,
-                    )
-                }
-
-                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
-
-                OutlinedButton(
-                    onClick = {
-                        val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        runCatching { context.startActivity(intent) }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Definir como Launcher padrão")
-                }
-
-                if (hiddenApps.isNotEmpty()) {
-                    Text(
-                        text = "Apps ocultos (toque para reexibir)",
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    hiddenApps.take(5).forEach { hidden ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .combinedClickable(onClick = { onUnhideApp(hidden) })
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(hidden.label, color = Color.White, fontSize = 14.sp)
-                            Icon(
-                                imageVector = Icons.Rounded.Visibility,
-                                contentDescription = "Reexibir",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Fechar")
-            }
-        },
-    )
 }
