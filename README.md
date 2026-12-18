@@ -1,28 +1,23 @@
 # Solis Launcher
 
-Um launcher Android minimalista, rápido e com visual de nível profissional, inspirado no **Niagara Launcher** — construído em **Kotlin + Jetpack Compose** com arquitetura multimódulo preparada para crescer no futuro (como módulos integrados de **Tarefas** e **Alarme**).
+Um launcher Android minimalista, rápido e com visual profissional inspirado no **Niagara Launcher** — construído em **Kotlin + Jetpack Compose** com arquitetura multimódulo preparada para crescer no futuro (como módulos integrados de **Tarefas** e **Alarme**).
 
 ---
 
-## Funcionalidades (v0.3.0)
+## Funcionalidades (v0.4.0)
 
-* **Solis Studio — App de Personalização Profissional com Prévia em Slides:**
-  * Acesse o item **"Solis Launcher"** no final da lista de apps (ou buscando por *"Solis"*) para abrir o **Solis Studio**, organizado em 4 abas: **Estilos**, **Aparência**, **Layout** e **Apps**.
-  * **Carrossel de Slides com Mockup Realista (`HorizontalPager`):** deslize horizontalmente pelos 8 estilos para ver em tempo real um celular em miniatura mostrando o wallpaper, relógio na fonte real e seus próprios apps estilizados antes de aplicar.
-* **8 Estilos Artísticos Completos (Wallpaper + Fonte `.ttf` + Glifos Adaptativos + Paleta):**
-  * **Solar Horizon (Assinatura):** crepúsculo índigo com eclipse dourado no horizonte, ícones em *Vidro Fosco* e fonte *Plus Jakarta Sans*.
-  * **Nordic Pine (Natureza):** vale alpino enevoado em camadas sálvia, fonte *Quicksand* e glifos monocromáticos sálvia.
-  * **Obsidian Mono (Minimal Escuro):** preto puro OLED com matriz de pontos estilo hardware minimalista, fonte *Space Mono* e glifos brancos puros.
-  * **Alabaster Ink (Minimal Claro / E-Ink):** papel marfim fosco com tipografia e glifos em tinta preta editorial.
-  * **Prism Silk (Colorido):** ondas de seda cromática sob véu escuro e glifos *Pastel Neon*.
-  * **Pop Brutal (Pop-Art & Toon):** neo-brutalismo editorial em papel manteiga com meio-tom, fonte *Fredoka* e ícones estilo *Tecla Pop 3D*.
-  * **Atelier Noir (Sofisticado):** ônix acetinado com detalhes de alta relojoaria, fonte serifada *Playfair Display* e glifos *Champagne Dourado*.
-  * **Solis Transparente (Sistema):** exibe o papel de parede original do seu Android com ícones nativos.
-* **Motor de Ícones Monocromáticos Adaptativos (Android 13+):**
-  * Extrai automaticamente o glifo vetorial `AdaptiveIconDrawable.monochrome` dos apps do sistema e de terceiros (com fallback duotone inteligente para apps legados), garantindo harmonia visual real em cada tema.
-* **Customização Livre (Aba Aparência):** galerias visuais horizontais para misturar **8 wallpapers**, **9 estilos de ícones** (incluindo modo *Apenas Texto*), **5 fontes `.ttf` embarcadas** e **escalas de texto/ícones**.
+* **7 Wallpapers Exclusivos em Alta Resolução (`1080x2400` `.webp`) + Modo Transparente:**
+  * Imagens otimizadas em `drawable-nodpi/` (~30–200 KB cada) com *scrim* calibrado para leitura perfeita em qualquer tema.
+* **Motor de Ícones Niagara Anycons + Pacote Open-Source `Lawnicons` Embutido (Apache 2.0):**
+  * **106 ícones vetoriais oficiais do `Lawnicons`** mapeando 120+ pacotes populares (apps do sistema Android/Google, WhatsApp, Instagram, Spotify, YouTube, Nubank, Inter, Itaú, Mercado Livre, iFood, Uber, etc.) + **fallbacks inteligentes por categoria**, garantindo 100% de cobertura vetorial uniforme.
+  * **7 Estilos de Ícones:** **Linear Minimal** (traço vetorial puro sem caixa/borda), **Minimal Dots** (bolinhas luminosas estilo *Niagara Dots*), **Sticker Suave** (adesivos recortados estilo *Niagara Sticker*), **Cápsula Pastel**, **Vidro Fosco**, **Nativos** e **Apenas Texto**.
+* **Solis Studio — App de Personalização com Carrossel de Slides (`HorizontalPager`):**
+  * Acesse o item **"Solis Launcher"** no final da lista de apps (ou buscando por *"Solis"*) para abrir o **Solis Studio** com 4 abas (**Estilos**, **Aparência**, **Layout** e **Apps**).
+  * **8 Estilos Completos em Slides Interativos:** **Solar Horizon**, **Nordic Pine**, **Obsidian Dots**, **Alabaster Line**, **Prism Glass**, **Wanderlust**, **Atelier Noir** e **Niagara Classic**.
+* **Puxar para Cima Abre a Pesquisa e o Teclado Automaticamente:**
+  * Deslize para cima na zona inferior (*"^ Buscar"*), no cabeçalho do relógio ou no fim da lista (ou em qualquer ponto no **Modo Home Niagara — Só Favoritos**) para abrir a barra de busca com o teclado pronto para digitar.
 * **Barra Alfabética A–Z Compacta e Oculta por Padrão:** letras agrupadas na zona do polegar, invisível quando ociosa (deslize na borda lateral para revelar) ou sempre visível nas configurações (Direita ou Esquerda).
-* **Busca Rápida + Gesto Pull-Down + Bottom Sheet Moderno:** puxe a lista para baixo estando no topo para buscar, e pressione e segure qualquer app para abrir o `ModalBottomSheet` de ações (Favoritar, Ocultar, Informações e Desinstalar).
+* **Menu de Contexto Moderno (`ModalBottomSheet`):** pressione e segure qualquer app para Favoritar, Ocultar, ver Informações ou Desinstalar.
 
 ---
 
@@ -69,14 +64,14 @@ adb shell am start -n com.lucas.solis/.MainActivity
 
 ---
 
-## Arquitetura do Projeto
+## Arquitetura & Licenças
 
 ```text
 :app                 -> MainActivity (CATEGORY_HOME, onNewIntent, status bar adaptativa, ícone adaptativo + monochrome)
-:feature:launcher    -> Home estilo Niagara, ModalBottomSheet, barra A-Z compacta e Solis Studio (HorizontalPager slides)
-:core:ui             -> 8 wallpapers vetoriais/shader, 5 fontes .ttf, motor de glifos adaptativos (9 estilos) e paletas
+:feature:launcher    -> Home estilo Niagara, swipe-up-to-search, ModalBottomSheet, barra A-Z e Solis Studio (slides)
+:core:ui             -> 7 wallpapers 1080x2400 WebP, 106 vetores Lawnicons + LawniconsCatalog, 5 fontes .ttf e Anycons
 :core:data           -> PackageManager, BroadcastReceiver de pacotes e Preferences DataStore
 :core:model          -> Modelos de domínio puros em Kotlin (AppInfo, StyleModels, LauncherPreferences)
 ```
 
-Para detalhes técnicos completos de cada módulo e do roadmap futuro (`:feature:tasks` e `:feature:alarm`), consulte [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Consulte [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para detalhes técnicos e [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) para atribuições open-source (Lawnicons Apache 2.0 e Google Fonts OFL).
