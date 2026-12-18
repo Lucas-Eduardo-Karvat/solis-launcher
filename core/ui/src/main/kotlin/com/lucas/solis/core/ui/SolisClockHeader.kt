@@ -24,7 +24,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Minimalist Niagara-style clock and date header for the home screen.
+ * Refined Niagara-style clock and date header for the home screen.
  */
 @Composable
 fun SolisClockHeader(
@@ -50,23 +50,19 @@ fun SolisClockHeader(
         dateTime.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
     }
     val dateText = remember(dateTime) {
-        dateTime.format(DateTimeFormatter.ofPattern("EEE, d 'de' MMM", Locale.getDefault()))
+        dateTime.format(DateTimeFormatter.ofPattern("EEE, d 'de' MMMM", Locale.getDefault()))
             .replaceFirstChar { it.uppercase() }
     }
 
     val palette = LocalSolisPalette.current
-    val textShadow = when {
-        palette.isCartoon && palette.useDarkText -> Shadow(
-            color = Color(0xFFFACC15),
-            offset = Offset(3f, 3f),
-            blurRadius = 0f,
-        )
-        palette.useTextShadow -> Shadow(
-            color = Color.Black.copy(alpha = 0.55f),
+    val textShadow = if (palette.useTextShadow) {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.45f),
             offset = Offset(0f, 2f),
-            blurRadius = 8f,
+            blurRadius = 10f,
         )
-        else -> null
+    } else {
+        null
     }
 
     Column(
@@ -85,7 +81,7 @@ fun SolisClockHeader(
             text = dateText,
             style = MaterialTheme.typography.titleMedium.copy(
                 color = palette.textSecondary,
-                shadow = if (palette.useTextShadow) textShadow else null,
+                shadow = textShadow,
             ),
         )
     }

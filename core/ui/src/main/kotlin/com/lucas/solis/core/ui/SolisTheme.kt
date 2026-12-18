@@ -31,12 +31,12 @@ data class SolisStylePalette(
 )
 
 private val DefaultSolisPalette = SolisStylePalette(
-    accent = Color(0xFFFFB74D),
+    accent = Color(0xFFFFB84D),
     onAccent = Color(0xFF2B1700),
     textPrimary = Color.White,
     textSecondary = Color(0xFFD0D5DD),
-    surface = Color(0xE014161A),
-    surfaceVariant = Color(0xCC22262E),
+    surface = Color(0xE6131720),
+    surfaceVariant = Color(0xCC1E2430),
     borderColor = Color(0x33FFFFFF),
     useDarkText = false,
     useTextShadow = true,
@@ -53,14 +53,27 @@ fun resolveSolisPalette(
     wallpaper: WallpaperStyle,
 ): SolisStylePalette {
     val base = when (preset) {
+        LauncherStylePreset.SOLIS_HORIZON -> SolisStylePalette(
+            accent = Color(0xFFFBBF24),
+            onAccent = Color(0xFF1F1300),
+            textPrimary = Color(0xFFFFFDF9),
+            textSecondary = Color(0xFFCBBCC9),
+            surface = Color(0xEB111626),
+            surfaceVariant = Color(0xD91D2338),
+            borderColor = Color(0x4DFBBF24),
+            useDarkText = false,
+            useTextShadow = true,
+            isCartoon = false,
+        )
+
         LauncherStylePreset.NATURE -> SolisStylePalette(
             accent = Color(0xFFE9C46A),
-            onAccent = Color(0xFF1D2A1A),
-            textPrimary = Color(0xFFF4F7F2),
-            textSecondary = Color(0xFFC5D6C8),
-            surface = Color(0xEB13241B),
-            surfaceVariant = Color(0xD91E3529),
-            borderColor = Color(0x4DE9C46A),
+            onAccent = Color(0xFF15241E),
+            textPrimary = Color(0xFFEDF3F0),
+            textSecondary = Color(0xFFA7C1B8),
+            surface = Color(0xEB11221D),
+            surfaceVariant = Color(0xD91B332C),
+            borderColor = Color(0x4D8BB3A5),
             useDarkText = false,
             useTextShadow = true,
             isCartoon = false,
@@ -70,23 +83,36 @@ fun resolveSolisPalette(
             accent = Color(0xFFFFFFFF),
             onAccent = Color(0xFF000000),
             textPrimary = Color(0xFFFFFFFF),
-            textSecondary = Color(0xFFA3A3A3),
-            surface = Color(0xF50A0A0A),
-            surfaceVariant = Color(0xE6181818),
-            borderColor = Color(0x40FFFFFF),
+            textSecondary = Color(0xFF8E8E93),
+            surface = Color(0xF50B0B0D),
+            surfaceVariant = Color(0xEB18181B),
+            borderColor = Color(0x38FFFFFF),
             useDarkText = false,
             useTextShadow = false,
             isCartoon = false,
         )
 
+        LauncherStylePreset.ALABASTER_PAPER -> SolisStylePalette(
+            accent = Color(0xFF141414),
+            onAccent = Color(0xFFF6F4EE),
+            textPrimary = Color(0xFF141414),
+            textSecondary = Color(0xFF57534E),
+            surface = Color(0xF5F2EFE7),
+            surfaceVariant = Color(0xFFE6E2D7),
+            borderColor = Color(0x38141414),
+            useDarkText = true,
+            useTextShadow = false,
+            isCartoon = false,
+        )
+
         LauncherStylePreset.COLORFUL -> SolisStylePalette(
-            accent = Color(0xFFFF6B8B),
+            accent = Color(0xFFFF7597),
             onAccent = Color(0xFF240812),
             textPrimary = Color(0xFFFFFFFF),
-            textSecondary = Color(0xFFE0D4FC),
-            surface = Color(0xEB1B142E),
-            surfaceVariant = Color(0xD92A2045),
-            borderColor = Color(0x4DFF6B8B),
+            textSecondary = Color(0xFFD8D0F5),
+            surface = Color(0xEB151026),
+            surfaceVariant = Color(0xD9231B3D),
+            borderColor = Color(0x4DFF7597),
             useDarkText = false,
             useTextShadow = true,
             isCartoon = false,
@@ -96,9 +122,9 @@ fun resolveSolisPalette(
             accent = Color(0xFFFF595E),
             onAccent = Color(0xFFFFFFFF),
             textPrimary = Color(0xFF18181B),
-            textSecondary = Color(0xFF3F3F46),
-            surface = Color(0xFAFFFBEB),
-            surfaceVariant = Color(0xFFFDE68A),
+            textSecondary = Color(0xFF4B4B52),
+            surface = Color(0xFAFFFDF5),
+            surfaceVariant = Color(0xFFFFF1C1),
             borderColor = Color(0xFF18181B),
             useDarkText = true,
             useTextShadow = false,
@@ -108,45 +134,53 @@ fun resolveSolisPalette(
         LauncherStylePreset.SOPHISTICATED -> SolisStylePalette(
             accent = Color(0xFFD4AF37),
             onAccent = Color(0xFF1A1405),
-            textPrimary = Color(0xFFF5F0E6),
-            textSecondary = Color(0xFFBFB8A8),
-            surface = Color(0xF212141C),
-            surfaceVariant = Color(0xE61C202B),
-            borderColor = Color(0x55D4AF37),
+            textPrimary = Color(0xFFF5F1E8),
+            textSecondary = Color(0xFFA8A194),
+            surface = Color(0xF2101219),
+            surfaceVariant = Color(0xE6191D28),
+            borderColor = Color(0x55C9A85C),
             useDarkText = false,
-            useTextShadow = true,
+            useTextShadow = false,
             isCartoon = false,
         )
 
         LauncherStylePreset.CLASSIC_SYSTEM -> DefaultSolisPalette
     }
 
-    // Legibility safety overrides when mixing bright Cartoon Sky with dark presets (or vice versa)
+    val isLightWallpaper = wallpaper == WallpaperStyle.CARTOON_SKY ||
+        wallpaper == WallpaperStyle.ALABASTER_PAPER
+
+    val isScenicOrTransparent = wallpaper == WallpaperStyle.SYSTEM_WALLPAPER ||
+        wallpaper == WallpaperStyle.NATURE_FOREST ||
+        wallpaper == WallpaperStyle.SOLIS_HORIZON ||
+        wallpaper == WallpaperStyle.COLORFUL_AURORA
+
     return when {
-        wallpaper == WallpaperStyle.CARTOON_SKY -> base.copy(
-            textPrimary = Color(0xFF18181B),
-            textSecondary = Color(0xFF3F3F46),
-            surface = Color(0xFAFFFBEB),
-            surfaceVariant = Color(0xFFFDE68A),
-            borderColor = Color(0xFF18181B),
-            accent = if (base.accent == Color.White) Color(0xFF18181B) else base.accent,
+        isLightWallpaper -> base.copy(
+            textPrimary = if (wallpaper == WallpaperStyle.ALABASTER_PAPER) Color(0xFF141414) else Color(0xFF18181B),
+            textSecondary = if (wallpaper == WallpaperStyle.ALABASTER_PAPER) Color(0xFF57534E) else Color(0xFF4B4B52),
+            surface = if (wallpaper == WallpaperStyle.ALABASTER_PAPER) Color(0xF5F2EFE7) else Color(0xFAFFFDF5),
+            surfaceVariant = if (wallpaper == WallpaperStyle.ALABASTER_PAPER) Color(0xFFE6E2D7) else Color(0xFFFFF1C1),
+            borderColor = if (wallpaper == WallpaperStyle.CARTOON_SKY) Color(0xFF18181B) else Color(0x38141414),
+            accent = if (base.accent == Color.White) Color(0xFF141414) else base.accent,
             onAccent = if (base.accent == Color.White) Color.White else base.onAccent,
             useDarkText = true,
             useTextShadow = false,
         )
 
-        base.useDarkText && wallpaper != WallpaperStyle.CARTOON_SKY -> base.copy(
+        base.useDarkText && !isLightWallpaper -> base.copy(
             textPrimary = Color.White,
             textSecondary = Color(0xFFD4D4D8),
-            surface = Color(0xEB18181B),
-            surfaceVariant = Color(0xD927272A),
-            borderColor = Color(0xFFFACC15),
+            surface = Color(0xEB141720),
+            surfaceVariant = Color(0xD9202634),
+            borderColor = Color(0x38FFFFFF),
+            accent = if (base.accent == Color(0xFF141414)) Color.White else base.accent,
+            onAccent = if (base.accent == Color(0xFF141414)) Color.Black else base.onAccent,
             useDarkText = false,
-            useTextShadow = wallpaper != WallpaperStyle.MINIMAL_AMOLED,
+            useTextShadow = isScenicOrTransparent,
         )
 
-        wallpaper == WallpaperStyle.MINIMAL_AMOLED -> base.copy(useTextShadow = false)
-        else -> base
+        else -> base.copy(useTextShadow = isScenicOrTransparent)
     }
 }
 
@@ -194,9 +228,9 @@ fun SolisTheme(
     val typography = Typography(
         displayLarge = TextStyle(
             fontFamily = fontFamily,
-            fontSize = (54f * scale).sp,
-            fontWeight = if (palette.isCartoon) FontWeight.Bold else FontWeight.Light,
-            letterSpacing = (-1.2).sp,
+            fontSize = (56f * scale).sp,
+            fontWeight = if (palette.isCartoon) FontWeight.SemiBold else FontWeight.Light,
+            letterSpacing = (-1.5).sp,
             color = palette.textPrimary,
         ),
         headlineSmall = TextStyle(
@@ -207,13 +241,13 @@ fun SolisTheme(
         ),
         titleMedium = TextStyle(
             fontFamily = fontFamily,
-            fontSize = (18f * scale).sp,
+            fontSize = (17f * scale).sp,
             fontWeight = FontWeight.Medium,
             color = palette.textPrimary,
         ),
         bodyLarge = TextStyle(
             fontFamily = fontFamily,
-            fontSize = (17f * scale).sp,
+            fontSize = (16.5f * scale).sp,
             fontWeight = if (palette.isCartoon) FontWeight.Medium else FontWeight.Normal,
             color = palette.textPrimary,
         ),
