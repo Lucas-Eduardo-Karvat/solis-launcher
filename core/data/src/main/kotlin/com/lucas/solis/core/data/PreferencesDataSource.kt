@@ -9,7 +9,15 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lucas.solis.core.model.AlphabetSide
+import com.lucas.solis.core.model.IconSizeScale
+import com.lucas.solis.core.model.IconVisualStyle
+import com.lucas.solis.core.model.LauncherFont
 import com.lucas.solis.core.model.LauncherPreferences
+import com.lucas.solis.core.model.LauncherStylePreset
+import com.lucas.solis.core.model.ListAlignment
+import com.lucas.solis.core.model.ListDensity
+import com.lucas.solis.core.model.TextSizeScale
+import com.lucas.solis.core.model.WallpaperStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -23,8 +31,22 @@ class PreferencesDataSource(private val context: Context) {
     private object Keys {
         val FAVORITES_ORDERED = stringPreferencesKey("favorites_ordered")
         val HIDDEN_PACKAGES = stringSetPreferencesKey("hidden_packages")
+        val STYLE_PRESET = stringPreferencesKey("style_preset")
+        val WALLPAPER_STYLE = stringPreferencesKey("wallpaper_style")
+        val FONT_STYLE = stringPreferencesKey("font_style")
+        val ICON_STYLE = stringPreferencesKey("icon_style")
         val ALPHABET_SIDE = stringPreferencesKey("alphabet_side")
-        val SHOW_APP_ICONS = booleanPreferencesKey("show_app_icons")
+        val ALPHABET_ALWAYS_VISIBLE = booleanPreferencesKey("alphabet_always_visible")
+        val SHOW_SEARCH_ICON = booleanPreferencesKey("show_search_icon")
+        val SHOW_CLOCK = booleanPreferencesKey("show_clock")
+        val USE_24H_FORMAT = booleanPreferencesKey("use_24h_format")
+        val LIST_DENSITY = stringPreferencesKey("list_density")
+        val LIST_ALIGNMENT = stringPreferencesKey("list_alignment")
+        val TEXT_SIZE_SCALE = stringPreferencesKey("text_size_scale")
+        val ICON_SIZE_SCALE = stringPreferencesKey("icon_size_scale")
+
+        // Legacy v0.1 key kept for seamless migration
+        val LEGACY_SHOW_APP_ICONS = booleanPreferencesKey("show_app_icons")
     }
 
     val preferences: Flow<LauncherPreferences> = context.solisDataStore.data.map { prefs ->
@@ -36,16 +58,46 @@ class PreferencesDataSource(private val context: Context) {
         }
 
         val hidden = prefs[Keys.HIDDEN_PACKAGES] ?: emptySet()
-        val side = prefs[Keys.ALPHABET_SIDE]?.let { name ->
-            runCatching { AlphabetSide.valueOf(name) }.getOrNull()
-        } ?: AlphabetSide.RIGHT
-        val showIcons = prefs[Keys.SHOW_APP_ICONS] ?: true
+        val stylePreset = parseEnum(prefs[Keys.STYLE_PRESET], LauncherStylePreset.CLASSIC_SYSTEM)
+        val wallpaperStyle = parseEnum(prefs[Keys.WALLPAPER_STYLE], stylePreset.defaultWallpaper)
+        val fontStyle = parseEnum(prefs[Keys.FONT_STYLE], stylePreset.defaultFont)
+
+        val iconStyle = prefs[Keys.ICON_STYLE]?.let { raw ->
+            parseEnum(raw, stylePreset.defaultIconStyle)
+        } ?: run {
+            if (prefs[Keys.LEGACY_SHOW_APP_ICONS] == false) {
+                IconVisualStyle.HIDDEN
+            } else {
+                stylePreset.defaultIconStyle
+            }
+        }
+
+        val side = parseEnum(prefs[Keys.ALPHABET_SIDE], AlphabetSide.RIGHT)
+        val alphabetAlwaysVisible = prefs[Keys.ALPHABET_ALWAYS_VISIBLE] ?: false
+        val showSearchIcon = prefs[Keys.SHOW_SEARCH_ICON] ?: true
+        val showClock = prefs[Keys.SHOW_CLOCK] ?: true
+        val use24HourFormat = prefs[Keys.USE_24H_FORMAT] ?: true
+        val listDensity = parseEnum(prefs[Keys.LIST_DENSITY], ListDensity.NORMAL)
+        val listAlignment = parseEnum(prefs[Keys.LIST_ALIGNMENT], ListAlignment.START)
+        val textSizeScale = parseEnum(prefs[Keys.TEXT_SIZE_SCALE], TextSizeScale.MEDIUM)
+        val iconSizeScale = parseEnum(prefs[Keys.ICON_SIZE_SCALE], IconSizeScale.MEDIUM)
 
         LauncherPreferences(
             favoritePackages = favorites,
             hiddenPackages = hidden,
+            stylePreset = stylePreset,
+            wallpaperStyle = wallpaperStyle,
+            fontStyle = fontStyle,
+            iconStyle = iconStyle,
             alphabetSide = side,
-            showAppIcons = showIcons,
+            alphabetAlwaysVisible = alphabetAlwaysVisible,
+            showSearchIcon = showSearchIcon,
+            showClock = showClock,
+            use24HourFormat = use24HourFormat,
+            listDensity = listDensity,
+            listAlignment = listAlignment,
+            textSizeScale = textSizeScale,
+            iconSizeScale = iconSizeScale,
         )
     }
 
@@ -78,15 +130,108 @@ class PreferencesDataSource(private val context: Context) {
         }
     }
 
+    suspend fun applyStylePreset(preset: LauncherStylePreset) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.STYLE_PRESET] = preset.name
+            prefs[Keys.WALLPAPER_STYLE] = preset.defaultWallpaper.name
+            prefs[Keys.FONT_STYLE] = preset.defaultFont.name
+            prefs[Keys.ICON_STYLE] = preset.defaultIconStyle.name
+        }
+    }
+
+    suspend fun setWallpaperStyle(style: WallpaperStyle) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.WALLPAPER_STYLE] = style.name
+        }
+    }
+
+    suspend fun setFontStyle(font: LauncherFont) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.FONT_STYLE] = font.name
+        }
+    }
+
+    suspend fun setIconStyle(style: IconVisualStyle) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.ICON_STYLE] = style.name
+        }
+    }
+
     suspend fun setAlphabetSide(side: AlphabetSide) {
         context.solisDataStore.edit { prefs ->
             prefs[Keys.ALPHABET_SIDE] = side.name
         }
     }
 
-    suspend fun setShowAppIcons(show: Boolean) {
+    suspend fun setAlphabetAlwaysVisible(alwaysVisible: Boolean) {
         context.solisDataStore.edit { prefs ->
-            prefs[Keys.SHOW_APP_ICONS] = show
+            prefs[Keys.ALPHABET_ALWAYS_VISIBLE] = alwaysVisible
         }
+    }
+
+    suspend fun setShowSearchIcon(show: Boolean) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.SHOW_SEARCH_ICON] = show
+        }
+    }
+
+    suspend fun setShowClock(show: Boolean) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.SHOW_CLOCK] = show
+        }
+    }
+
+    suspend fun setUse24HourFormat(use24Hour: Boolean) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.USE_24H_FORMAT] = use24Hour
+        }
+    }
+
+    suspend fun setListDensity(density: ListDensity) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.LIST_DENSITY] = density.name
+        }
+    }
+
+    suspend fun setListAlignment(alignment: ListAlignment) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.LIST_ALIGNMENT] = alignment.name
+        }
+    }
+
+    suspend fun setTextSizeScale(scale: TextSizeScale) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.TEXT_SIZE_SCALE] = scale.name
+        }
+    }
+
+    suspend fun setIconSizeScale(scale: IconSizeScale) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.ICON_SIZE_SCALE] = scale.name
+        }
+    }
+
+    suspend fun resetCustomizationToDefaults() {
+        context.solisDataStore.edit { prefs ->
+            prefs.remove(Keys.STYLE_PRESET)
+            prefs.remove(Keys.WALLPAPER_STYLE)
+            prefs.remove(Keys.FONT_STYLE)
+            prefs.remove(Keys.ICON_STYLE)
+            prefs.remove(Keys.LEGACY_SHOW_APP_ICONS)
+            prefs.remove(Keys.ALPHABET_SIDE)
+            prefs.remove(Keys.ALPHABET_ALWAYS_VISIBLE)
+            prefs.remove(Keys.SHOW_SEARCH_ICON)
+            prefs.remove(Keys.SHOW_CLOCK)
+            prefs.remove(Keys.USE_24H_FORMAT)
+            prefs.remove(Keys.LIST_DENSITY)
+            prefs.remove(Keys.LIST_ALIGNMENT)
+            prefs.remove(Keys.TEXT_SIZE_SCALE)
+            prefs.remove(Keys.ICON_SIZE_SCALE)
+        }
+    }
+
+    private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T {
+        if (raw.isNullOrBlank()) return fallback
+        return runCatching { enumValueOf<T>(raw) }.getOrDefault(fallback)
     }
 }

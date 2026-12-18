@@ -3,7 +3,15 @@ package com.lucas.solis.core.data
 import android.graphics.drawable.Drawable
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.IconSizeScale
+import com.lucas.solis.core.model.IconVisualStyle
+import com.lucas.solis.core.model.LauncherFont
 import com.lucas.solis.core.model.LauncherPreferences
+import com.lucas.solis.core.model.LauncherStylePreset
+import com.lucas.solis.core.model.ListAlignment
+import com.lucas.solis.core.model.ListDensity
+import com.lucas.solis.core.model.TextSizeScale
+import com.lucas.solis.core.model.WallpaperStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -40,7 +48,32 @@ class AppRepository(
 
     suspend fun toggleHidden(packageName: String) = preferencesDataSource.toggleHidden(packageName)
 
+    suspend fun applyStylePreset(preset: LauncherStylePreset) = preferencesDataSource.applyStylePreset(preset)
+
+    suspend fun setWallpaperStyle(style: WallpaperStyle) = preferencesDataSource.setWallpaperStyle(style)
+
+    suspend fun setFontStyle(font: LauncherFont) = preferencesDataSource.setFontStyle(font)
+
+    suspend fun setIconStyle(style: IconVisualStyle) = preferencesDataSource.setIconStyle(style)
+
     suspend fun setAlphabetSide(side: AlphabetSide) = preferencesDataSource.setAlphabetSide(side)
 
-    suspend fun setShowAppIcons(show: Boolean) = preferencesDataSource.setShowAppIcons(show)
+    suspend fun setAlphabetAlwaysVisible(alwaysVisible: Boolean) =
+        preferencesDataSource.setAlphabetAlwaysVisible(alwaysVisible)
+
+    suspend fun setShowSearchIcon(show: Boolean) = preferencesDataSource.setShowSearchIcon(show)
+
+    suspend fun setShowClock(show: Boolean) = preferencesDataSource.setShowClock(show)
+
+    suspend fun setUse24HourFormat(use24Hour: Boolean) = preferencesDataSource.setUse24HourFormat(use24Hour)
+
+    suspend fun setListDensity(density: ListDensity) = preferencesDataSource.setListDensity(density)
+
+    suspend fun setListAlignment(alignment: ListAlignment) = preferencesDataSource.setListAlignment(alignment)
+
+    suspend fun setTextSizeScale(scale: TextSizeScale) = preferencesDataSource.setTextSizeScale(scale)
+
+    suspend fun setIconSizeScale(scale: IconSizeScale) = preferencesDataSource.setIconSizeScale(scale)
+
+    suspend fun resetCustomizationToDefaults() = preferencesDataSource.resetCustomizationToDefaults()
 }
