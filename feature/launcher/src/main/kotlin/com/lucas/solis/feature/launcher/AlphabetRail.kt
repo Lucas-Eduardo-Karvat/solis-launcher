@@ -1,7 +1,9 @@
 package com.lucas.solis.feature.launcher
 
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -15,11 +17,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -29,26 +28,25 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -56,8 +54,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.lucas.solis.core.ui.LocalSolisPalette
-import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.sin
 
 /**
  * Leading symbol on the alphabet rail representing the Favorites section at the top of the list.
@@ -105,12 +105,41 @@ internal fun computeAlphabetWaveFactor(
     return (bell * waveStrength).coerceIn(0f, 1f)
 }
 
+private fun lerpArgb(startArgb: Int, endArgb: Int, fraction: Float): Int {
+    val t = fraction.coerceIn(0f, 1f)
+    val a1 = (startArgb ushr 24) and 0xFF
+    val r1 = (startArgb ushr 16) and 0xFF
+    val g1 = (startArgb ushr 8) and 0xFF
+    val b1 = startArgb and 0xFF
+    val a2 = (endArgb ushr 24) and 0xFF
+    val r2 = (endArgb ushr 16) and 0xFF
+    val g2 = (endArgb ushr 8) and 0xFF
+    val b2 = endArgb and 0xFF
+    val a = (a1 + (a2 - a1) * t).toInt()
+    val r = (r1 + (r2 - r1) * t).toInt()
+    val g = (g1 + (g2 - g1) * t).toInt()
+    val b = (b1 + (b2 - b1) * t).toInt()
+    return (a shl 24) or (r shl 16) or (g shl 8) or b
+}
+
+private fun buildStarPath(outerRadiusPx: Float, innerRadiusPx: Float): Path {
+    val path = Path()
+    for (i in 0 until 10) {
+        val angleRad = (-90.0 + i * 36.0) * PI / 180.0
+        val radius = if (i % 2 == 0) outerRadiusPx else innerRadiusPx
+        val x = (cos(angleRad) * radius).toFloat()
+        val y = (sin(angleRad) * radius).toFloat()
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    return path
+}
+
 /**
- * Tall, borderless, background-free ★ + A-Z quick-index rail with a fluid Niagara-style
- * Gaussian wave animation as the user glides up or down along the edge.
- *
- * When [alwaysVisible] is false (default), the invisible 80dp × fillMaxHeight edge touch
- * zone stays mounted and smoothly fades & glides in the instant the user touches the edge.
+ * Ultra-lightweight 120-FPS single-Canvas ★ + A-Z rail:
+ * - Zero child composables, zero SubcomposeLayout, zero recompositions during wave scrubbing.
+ * - Borderless, background-free floating letters spanning the usable vertical screen height.
+ * - Single frame-synchronized [withFrameNanos] wave filter driving a fluid Gaussian wave arch.
  */
 @Composable
 fun AlphabetRail(
@@ -127,35 +156,27 @@ fun AlphabetRail(
     val palette = LocalSolisPalette.current
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
 
     var isInteracting by remember { mutableStateOf(false) }
-    var itemsTopPx by remember { mutableFloatStateOf(0f) }
-    var itemsHeightPx by remember { mutableIntStateOf(1) }
+    var containerHeightPx by remember { mutableIntStateOf(1) }
 
-    // Continuous wave peak Y (snaps instantly on touch-down, glides smoothly on drag)
-    val waveCenterY = remember { Animatable(0f) }
-    val waveStrength by animateFloatAsState(
-        targetValue = if (isInteracting) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = 0.72f,
-            stiffness = 380f,
-        ),
-        label = "alphabetWaveStrength",
-    )
+    // Draw-phase-only wave states (never read in Composition -> 0 recompositions per frame!)
+    val rawTouchYPx = remember { mutableFloatStateOf(0f) }
+    val smoothWaveYPx = remember { mutableFloatStateOf(0f) }
+    val waveStrength = remember { mutableFloatStateOf(0f) }
 
     val latestActiveLetter by rememberUpdatedState(activeLetter)
     val latestOnLetterSelected by rememberUpdatedState(onLetterSelected)
     val latestOnInteractionEnd by rememberUpdatedState(onInteractionEnd)
 
     val isVisible = alwaysVisible || isInteracting || activeLetter != null
-    val railAlpha by animateFloatAsState(
+    val railAlphaState = animateFloatAsState(
         targetValue = if (isVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = if (isVisible) 140 else 280),
+        animationSpec = tween(durationMillis = if (isVisible) 130 else 260),
         label = "alphabetRailAlpha",
     )
     val hiddenSlidePx = with(density) { (if (isRightSide) 14.dp else -14.dp).toPx() }
-    val railTranslationX by animateFloatAsState(
+    val railTranslationXState = animateFloatAsState(
         targetValue = if (isVisible) 0f else hiddenSlidePx,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -164,44 +185,81 @@ fun AlphabetRail(
         label = "alphabetRailSlideX",
     )
 
+    // Frame-rate-independent wave smoothing loop running ONLY while active or settling
+    LaunchedEffect(isInteracting) {
+        var lastNanos = 0L
+        while (true) {
+            val frameNanos = withFrameNanos { it }
+            val dtSec = if (lastNanos == 0L) {
+                0.016f
+            } else {
+                ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+            }
+            lastNanos = frameNanos
+
+            val targetStrength = if (isInteracting) 1f else 0f
+            val strengthAlpha = 1f - exp(-dtSec * 20f)
+            val nextStrength = waveStrength.floatValue + (targetStrength - waveStrength.floatValue) * strengthAlpha
+            waveStrength.floatValue = if (!isInteracting && nextStrength < 0.004f) 0f else nextStrength
+
+            val yAlpha = 1f - exp(-dtSec * 36f)
+            smoothWaveYPx.floatValue += (rawTouchYPx.floatValue - smoothWaveYPx.floatValue) * yAlpha
+
+            if (!isInteracting && waveStrength.floatValue == 0f) {
+                break
+            }
+        }
+    }
+
+    val verticalMarginPx = with(density) { 28.dp.toPx() }
+    val minSlotPx = with(density) { 20.dp.toPx() }
+    val maxSlotPx = with(density) { 50.dp.toPx() }
+    val edgeInsetPx = with(density) { 22.dp.toPx() }
     val waveSigmaPx = with(density) { 68.dp.toPx() }
     val maxWaveArchPx = with(density) { 38.dp.toPx() }
     val waveDirection = if (isRightSide) -1f else 1f
-    val letterShadow = if (palette.useTextShadow) {
-        Shadow(
-            color = Color.Black.copy(alpha = 0.58f),
-            offset = Offset(0f, 1.5f),
-            blurRadius = 6f,
+
+    fun computeSpan(): Triple<Float, Float, Float> {
+        val available = (containerHeightPx - verticalMarginPx * 2f).coerceAtLeast(minSlotPx * letters.size)
+        val slot = (available / letters.size).coerceIn(minSlotPx, maxSlotPx)
+        val totalHeight = slot * letters.size
+        val top = ((containerHeightPx - totalHeight) * 0.5f).coerceAtLeast(verticalMarginPx * 0.5f)
+        return Triple(top, slot, totalHeight)
+    }
+
+    fun clampToSpan(y: Float): Float {
+        val (top, _, totalHeight) = computeSpan()
+        return y.coerceIn(top, (top + totalHeight).coerceAtLeast(top))
+    }
+
+    fun letterForY(y: Float): Char {
+        val (top, _, totalHeight) = computeSpan()
+        return mapTouchYToAlphabetSymbol(
+            y = y,
+            itemsTopPx = top,
+            itemsHeightPx = totalHeight.toInt().coerceAtLeast(1),
+            letters = letters,
         )
-    } else {
-        null
     }
 
-    fun clampYToItems(y: Float): Float {
-        val bottom = itemsTopPx + itemsHeightPx.toFloat()
-        return y.coerceIn(itemsTopPx, bottom.coerceAtLeast(itemsTopPx))
-    }
+    val textPrimaryArgb = palette.textPrimary.toArgb()
+    val accentArgb = palette.accent.toArgb()
+    val useShadow = palette.useTextShadow
+    val letterStrings = remember(letters) { Array(letters.size) { letters[it].toString() } }
 
-    fun letterForY(y: Float): Char = mapTouchYToAlphabetSymbol(
-        y = y,
-        itemsTopPx = itemsTopPx,
-        itemsHeightPx = itemsHeightPx,
-        letters = letters,
-    )
-
-    // Wide, full-height invisible edge touch zone remains mounted even when hidden
-    BoxWithConstraints(
+    Spacer(
         modifier = modifier
             .width(ALPHABET_TOUCH_WIDTH)
             .fillMaxHeight()
+            .onSizeChanged { containerHeightPx = it.height.coerceAtLeast(1) }
             .pointerInput(letters) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
+                    val clampedStart = clampToSpan(down.position.y)
+                    rawTouchYPx.floatValue = clampedStart
+                    smoothWaveYPx.floatValue = clampedStart
                     isInteracting = true
-
-                    val startY = clampYToItems(down.position.y)
-                    scope.launch { waveCenterY.snapTo(startY) }
 
                     var lastSelected = letterForY(down.position.y)
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -216,17 +274,7 @@ fun AlphabetRail(
                             break
                         }
                         activeChange.consume()
-
-                        val targetY = clampYToItems(activeChange.position.y)
-                        scope.launch {
-                            waveCenterY.animateTo(
-                                targetValue = targetY,
-                                animationSpec = spring(
-                                    dampingRatio = 0.88f,
-                                    stiffness = 780f,
-                                ),
-                            )
-                        }
+                        rawTouchYPx.floatValue = clampToSpan(activeChange.position.y)
 
                         val ch = letterForY(activeChange.position.y)
                         if (ch != lastSelected && ch != latestActiveLetter) {
@@ -239,90 +287,81 @@ fun AlphabetRail(
                     isInteracting = false
                     latestOnInteractionEnd()
                 }
-            },
-        contentAlignment = if (isRightSide) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        val verticalMargin = 28.dp
-        val availableHeight = (maxHeight - verticalMargin * 2).coerceAtLeast(220.dp)
-        val slotHeight = (availableHeight / letters.size).coerceIn(20.dp, 50.dp)
-        val slotHeightPx = with(density) { slotHeight.toPx() }
-
-        // Pure floating letters (no background, no border) spanning generously down the edge
-        Column(
-            modifier = Modifier
-                .padding(
-                    end = if (isRightSide) 14.dp else 0.dp,
-                    start = if (isRightSide) 0.dp else 14.dp,
-                )
-                .onGloballyPositioned { coords ->
-                    itemsTopPx = coords.positionInParent().y
-                    itemsHeightPx = coords.size.height.coerceAtLeast(1)
-                }
-                .graphicsLayer {
-                    alpha = railAlpha
-                    translationX = railTranslationX
-                },
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            letters.forEachIndexed { index, letter ->
-                val itemCenterYPx = itemsTopPx + (index + 0.5f) * slotHeightPx
-                val wave = computeAlphabetWaveFactor(
-                    itemCenterYPx = itemCenterYPx,
-                    waveCenterYPx = waveCenterY.value,
-                    sigmaPx = waveSigmaPx,
-                    waveStrength = waveStrength,
-                )
-
-                val itemScale = 1f + 0.65f * wave
-                val itemArchX = waveDirection * maxWaveArchPx * wave
-                val restingAlpha = lerp(0.80f, 0.44f, waveStrength)
-                val itemAlpha = lerp(restingAlpha, 1f, wave)
-
-                Box(
-                    modifier = Modifier
-                        .width(24.dp)
-                        .height(slotHeight)
-                        .graphicsLayer {
-                            translationX = itemArchX
-                            scaleX = itemScale
-                            scaleY = itemScale
-                            alpha = itemAlpha
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (letter == FAVORITES_STAR) {
-                        val starColor = lerpColor(
-                            palette.accent.copy(alpha = 0.85f),
-                            palette.accent,
-                            wave,
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.Star,
-                            contentDescription = "Favoritos",
-                            tint = starColor,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    } else {
-                        val textColor = lerpColor(
-                            palette.textPrimary,
-                            palette.accent,
-                            (wave * 1.15f).coerceIn(0f, 1f),
-                        )
-                        Text(
-                            text = letter.toString(),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 12.sp,
-                                fontWeight = if (wave > 0.52f) FontWeight.Bold else FontWeight.Medium,
-                                lineHeight = 14.sp,
-                                shadow = letterShadow,
-                            ),
-                            color = textColor,
-                        )
+            }
+            .drawWithCache {
+                val baseTextSizePx = 12.sp.toPx()
+                val textPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+                    textAlign = Paint.Align.CENTER
+                    textSize = baseTextSizePx
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    if (useShadow) {
+                        setShadowLayer(6f, 0f, 1.5f, 0x94000000.toInt())
                     }
                 }
-            }
-        }
-    }
+                val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL
+                }
+                val starPath = buildStarPath(
+                    outerRadiusPx = 6.8.dp.toPx(),
+                    innerRadiusPx = 3.0.dp.toPx(),
+                )
+                val fontMetrics = textPaint.fontMetrics
+                val baselineShift = -(fontMetrics.ascent + fontMetrics.descent) * 0.5f
+
+                onDrawBehind {
+                    val overallAlpha = railAlphaState.value
+                    if (overallAlpha <= 0.01f) return@onDrawBehind
+
+                    val slideX = railTranslationXState.value
+                    val strength = waveStrength.floatValue
+                    val waveY = smoothWaveYPx.floatValue
+
+                    val (top, slot, _) = computeSpan()
+                    val baseCenterX = (if (isRightSide) size.width - edgeInsetPx else edgeInsetPx) + slideX
+                    val restingAlpha = lerp(0.80f, 0.44f, strength)
+
+                    drawIntoCanvas { canvas ->
+                        val native = canvas.nativeCanvas
+                        for (i in letters.indices) {
+                            val itemCenterY = top + (i + 0.5f) * slot
+                            val wave = computeAlphabetWaveFactor(
+                                itemCenterYPx = itemCenterY,
+                                waveCenterYPx = waveY,
+                                sigmaPx = waveSigmaPx,
+                                waveStrength = strength,
+                            )
+
+                            val x = baseCenterX + waveDirection * maxWaveArchPx * wave
+                            val scale = 1f + 0.65f * wave
+                            val finalAlpha = (lerp(restingAlpha, 1f, wave) * overallAlpha * 255f)
+                                .toInt()
+                                .coerceIn(0, 255)
+
+                            native.save()
+                            native.translate(x, itemCenterY)
+                            if (scale != 1f) {
+                                native.scale(scale, scale)
+                            }
+
+                            if (letters[i] == FAVORITES_STAR) {
+                                starPaint.color = accentArgb
+                                starPaint.alpha = finalAlpha
+                                native.drawPath(starPath, starPaint)
+                            } else {
+                                textPaint.color = lerpArgb(
+                                    textPrimaryArgb,
+                                    accentArgb,
+                                    (wave * 1.15f).coerceIn(0f, 1f),
+                                )
+                                textPaint.alpha = finalAlpha
+                                native.drawText(letterStrings[i], 0f, baselineShift, textPaint)
+                            }
+                            native.restore()
+                        }
+                    }
+                }
+            },
+    )
 }
 
 /**

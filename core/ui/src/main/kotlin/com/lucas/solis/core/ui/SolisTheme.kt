@@ -7,6 +7,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -198,78 +199,84 @@ fun SolisTheme(
     preferences: LauncherPreferences = LauncherPreferences(),
     content: @Composable () -> Unit,
 ) {
-    val palette = resolveSolisPalette(
-        preset = preferences.stylePreset,
-        wallpaper = preferences.wallpaperStyle,
-    )
-    val fontFamily = preferences.fontStyle.toFontFamily()
-    val scale = preferences.textSizeScale.multiplier
-
-    val colorScheme = if (palette.useDarkText) {
-        lightColorScheme(
-            primary = palette.accent,
-            onPrimary = palette.onAccent,
-            secondary = palette.accent,
-            background = Color.Transparent,
-            surface = palette.surface,
-            surfaceVariant = palette.surfaceVariant,
-            onBackground = palette.textPrimary,
-            onSurface = palette.textPrimary,
-            onSurfaceVariant = palette.textSecondary,
-        )
-    } else {
-        darkColorScheme(
-            primary = palette.accent,
-            onPrimary = palette.onAccent,
-            secondary = palette.accent,
-            background = Color.Transparent,
-            surface = palette.surface,
-            surfaceVariant = palette.surfaceVariant,
-            onBackground = palette.textPrimary,
-            onSurface = palette.textPrimary,
-            onSurfaceVariant = palette.textSecondary,
+    val palette = remember(preferences.stylePreset, preferences.wallpaperStyle) {
+        resolveSolisPalette(
+            preset = preferences.stylePreset,
+            wallpaper = preferences.wallpaperStyle,
         )
     }
+    val fontFamily = remember(preferences.fontStyle) { preferences.fontStyle.toFontFamily() }
+    val scale = preferences.textSizeScale.multiplier
 
-    val typography = Typography(
-        displayLarge = TextStyle(
-            fontFamily = fontFamily,
-            fontSize = (56f * scale).sp,
-            fontWeight = FontWeight.Light,
-            letterSpacing = (-1.5).sp,
-            color = palette.textPrimary,
-        ),
-        headlineSmall = TextStyle(
-            fontFamily = fontFamily,
-            fontSize = (22f * scale).sp,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.textPrimary,
-        ),
-        titleMedium = TextStyle(
-            fontFamily = fontFamily,
-            fontSize = (17f * scale).sp,
-            fontWeight = FontWeight.Medium,
-            color = palette.textPrimary,
-        ),
-        bodyLarge = TextStyle(
-            fontFamily = fontFamily,
-            fontSize = (16.5f * scale).sp,
-            fontWeight = FontWeight.Normal,
-            color = palette.textPrimary,
-        ),
-        bodyMedium = TextStyle(
-            fontFamily = fontFamily,
-            fontSize = (14f * scale).sp,
-            fontWeight = FontWeight.Normal,
-            color = palette.textSecondary,
-        ),
-        labelMedium = TextStyle(
-            fontFamily = fontFamily,
-            fontSize = (12f * scale).sp,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.textSecondary,
-        ),
-    )
+    val colorScheme = remember(palette) {
+        if (palette.useDarkText) {
+            lightColorScheme(
+                primary = palette.accent,
+                onPrimary = palette.onAccent,
+                secondary = palette.accent,
+                background = Color.Transparent,
+                surface = palette.surface,
+                surfaceVariant = palette.surfaceVariant,
+                onBackground = palette.textPrimary,
+                onSurface = palette.textPrimary,
+                onSurfaceVariant = palette.textSecondary,
+            )
+        } else {
+            darkColorScheme(
+                primary = palette.accent,
+                onPrimary = palette.onAccent,
+                secondary = palette.accent,
+                background = Color.Transparent,
+                surface = palette.surface,
+                surfaceVariant = palette.surfaceVariant,
+                onBackground = palette.textPrimary,
+                onSurface = palette.textPrimary,
+                onSurfaceVariant = palette.textSecondary,
+            )
+        }
+    }
+
+    val typography = remember(fontFamily, scale, palette.textPrimary, palette.textSecondary) {
+        Typography(
+            displayLarge = TextStyle(
+                fontFamily = fontFamily,
+                fontSize = (56f * scale).sp,
+                fontWeight = FontWeight.Light,
+                letterSpacing = (-1.5).sp,
+                color = palette.textPrimary,
+            ),
+            headlineSmall = TextStyle(
+                fontFamily = fontFamily,
+                fontSize = (22f * scale).sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary,
+            ),
+            titleMedium = TextStyle(
+                fontFamily = fontFamily,
+                fontSize = (17f * scale).sp,
+                fontWeight = FontWeight.Medium,
+                color = palette.textPrimary,
+            ),
+            bodyLarge = TextStyle(
+                fontFamily = fontFamily,
+                fontSize = (16.5f * scale).sp,
+                fontWeight = FontWeight.Normal,
+                color = palette.textPrimary,
+            ),
+            bodyMedium = TextStyle(
+                fontFamily = fontFamily,
+                fontSize = (14f * scale).sp,
+                fontWeight = FontWeight.Normal,
+                color = palette.textSecondary,
+            ),
+            labelMedium = TextStyle(
+                fontFamily = fontFamily,
+                fontSize = (12f * scale).sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textSecondary,
+            ),
+        )
+    }
 
     CompositionLocalProvider(LocalSolisPalette provides palette) {
         MaterialTheme(

@@ -50,7 +50,6 @@ class InstalledAppsDataSource(private val context: Context) {
                 if (!seen.add(key)) return@mapNotNull null
 
                 val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
-                iconCache.putIfAbsent(pkg, info.loadIcon(pm))
 
                 AppInfo(
                     packageName = pkg,

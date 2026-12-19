@@ -12,14 +12,15 @@ android {
         applicationId = "com.lucas.solis"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.5.3"
+        versionCode = 7
+        versionName = "0.6.0"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -39,6 +40,10 @@ android {
     buildFeatures {
         compose = true
     }
+}
+
+composeCompiler {
+    stabilityConfigurationFile = rootProject.layout.projectDirectory.file("compose_stability.conf")
 }
 
 dependencies {

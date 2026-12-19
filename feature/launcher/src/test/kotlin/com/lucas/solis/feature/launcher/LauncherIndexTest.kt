@@ -52,6 +52,19 @@ class LauncherIndexTest {
         assertEquals(0, noClockIndexMap[FAVORITES_STAR])
         assertEquals(2, noClockIndexMap['A'])
         assertEquals(5, noClockIndexMap['C'])
+
+        // Verify precomputed HomeListEntry list aligns 1:1 with indexMap
+        val favs = listOf(AppInfo("pkg.f1", "Act", "Fav1"), AppInfo("pkg.f2", "Act", "Fav2"))
+        val entries = LauncherViewModel.buildHomeEntries(
+            favorites = favs,
+            visibleApps = apps,
+            showClock = true,
+            isBrowsingAllApps = true,
+        )
+        assertEquals(HomeListEntry.Clock, entries[0])
+        assertEquals(HomeListEntry.FavoritesHeader, entries[1])
+        assertEquals("header_A", entries[indexMap['A']!!].key)
+        assertEquals("header_C", entries[indexMap['C']!!].key)
     }
 
     @Test

@@ -396,21 +396,17 @@ private fun StylesSlideTab(
             modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
         )
 
-        // Interactive Slide Carousel with neighboring-slide peek & smooth parallax scale
+        // Interactive Slide Carousel with GPU-only parallax scale (zero recompositions on swipe)
         HorizontalPager(
             state = pagerState,
             contentPadding = PaddingValues(horizontal = 64.dp),
             pageSpacing = 14.dp,
+            beyondViewportPageCount = 1,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
         ) { page ->
             val preset = presets[page]
-            val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
-            val clampedOffset = pageOffset.coerceIn(0f, 1f)
-            val scale = lerp(0.88f, 1.0f, 1f - clampedOffset)
-            val alpha = lerp(0.55f, 1.0f, 1f - clampedOffset)
-
             val slideApplied = preferences.stylePreset == preset &&
                 preferences.wallpaperStyle == preset.defaultWallpaper &&
                 preferences.fontStyle == preset.defaultFont &&
@@ -420,16 +416,19 @@ private fun StylesSlideTab(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
+                        val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                            .absoluteValue
+                            .coerceIn(0f, 1f)
+                        val scale = lerp(0.88f, 1.0f, 1f - pageOffset)
                         scaleX = scale
                         scaleY = scale
-                        this.alpha = alpha
+                        alpha = lerp(0.55f, 1.0f, 1f - pageOffset)
                     },
                 contentAlignment = Alignment.Center,
             ) {
                 PhoneMockupSlide(
                     preset = preset,
                     sampleApps = sampleApps,
-                    getAppIcon = getAppIcon,
                     isApplied = slideApplied,
                     onClick = {
                         if (page != pagerState.currentPage) {
@@ -603,12 +602,11 @@ private fun StylesSlideTab(
 private fun PhoneMockupSlide(
     preset: LauncherStylePreset,
     sampleApps: List<AppInfo>,
-    getAppIcon: (String) -> Drawable?,
     isApplied: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val previewPalette = resolveSolisPalette(preset, preset.defaultWallpaper)
+    val previewPalette = remember(preset) { resolveSolisPalette(preset, preset.defaultWallpaper) }
     val previewFont = remember(preset.defaultFont) { preset.defaultFont.toFontFamily() }
     val outerShape = RoundedCornerShape(30.dp)
     val screenShape = RoundedCornerShape(25.dp)
@@ -704,7 +702,6 @@ private fun PhoneMockupSlide(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (preset.defaultIconStyle != IconVisualStyle.HIDDEN) {
                                     StyledAppIcon(
-                                        drawable = getAppIcon(app.packageName),
                                         contentDescription = null,
                                         iconStyle = preset.defaultIconStyle,
                                         sizeDp = 21,
@@ -956,7 +953,6 @@ private fun AppearanceStudioTab(
                                             if (previewIconApps.isNotEmpty()) {
                                                 previewIconApps.forEach { app ->
                                                     StyledAppIcon(
-                                                        drawable = getAppIcon(app.packageName),
                                                         contentDescription = null,
                                                         iconStyle = style,
                                                         sizeDp = 34,
@@ -1614,7 +1610,7 @@ private fun ManagedAppRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppIconImage(
-            drawable = icon,
+            packageKey = app.packageName,
             contentDescription = app.label,
             modifier = Modifier.size(30.dp),
         )

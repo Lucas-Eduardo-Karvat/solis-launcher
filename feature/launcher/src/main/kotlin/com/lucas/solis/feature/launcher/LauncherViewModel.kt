@@ -16,10 +16,12 @@ import com.lucas.solis.core.model.ListAlignment
 import com.lucas.solis.core.model.ListDensity
 import com.lucas.solis.core.model.TextSizeScale
 import com.lucas.solis.core.model.WallpaperStyle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -80,12 +82,19 @@ class LauncherViewModel(
             favoritesCount = favorites.size,
             showClock = prefs.showClock,
         )
+        val homeEntries = buildHomeEntries(
+            favorites = favorites,
+            visibleApps = visibleApps,
+            showClock = prefs.showClock,
+            isBrowsingAllApps = browsingAll,
+        )
 
         LauncherUiState(
             favorites = favorites,
             visibleApps = visibleApps,
             hiddenApps = hiddenApps,
             filteredApps = filtered,
+            homeEntries = homeEntries,
             showSolisSettingsInSearch = matchesSolisEntry,
             availableLetters = letters,
             letterToListIndex = letterToIndex,
@@ -97,11 +106,13 @@ class LauncherViewModel(
             isSettingsOpen = settingsOpen,
             isLoading = false,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = LauncherUiState(),
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = LauncherUiState(),
+        )
 
     fun getAppIcon(packageName: String): Drawable? = repository.getAppIcon(packageName)
 
@@ -274,6 +285,64 @@ class LauncherViewModel(
             }
 
             return letters to indexMap
+        }
+
+        /**
+         * Builds the flat precomputed [HomeListEntry] list matching [buildAlphabetIndex] 1:1.
+         */
+        internal fun buildHomeEntries(
+            favorites: List<AppInfo>,
+            visibleApps: List<AppInfo>,
+            showClock: Boolean,
+            isBrowsingAllApps: Boolean,
+        ): List<HomeListEntry> {
+            val capacity = if (isBrowsingAllApps) visibleApps.size + favorites.size + 32 else favorites.size + 3
+            val entries = ArrayList<HomeListEntry>(capacity)
+
+            if (showClock) {
+                entries.add(HomeListEntry.Clock)
+            }
+            if (isBrowsingAllApps) {
+                entries.add(HomeListEntry.FavoritesHeader)
+            }
+            if (favorites.isNotEmpty()) {
+                for (app in favorites) {
+                    entries.add(HomeListEntry.AppRow(app = app, key = "fav_${app.componentKey}"))
+                }
+            } else if (!isBrowsingAllApps) {
+                entries.add(HomeListEntry.EmptyFavoritesCard)
+            } else {
+                entries.add(HomeListEntry.EmptyFavoritesInline)
+            }
+
+            if (isBrowsingAllApps) {
+                var currentLetter: Char? = null
+                for (app in visibleApps) {
+                    if (app.indexLetter != currentLetter) {
+                        currentLetter = app.indexLetter
+                        entries.add(
+                            HomeListEntry.SectionTitle(
+                                title = currentLetter.toString(),
+                                key = "header_$currentLetter",
+                                topPaddingDp = 14,
+                            ),
+                        )
+                    }
+                    entries.add(HomeListEntry.AppRow(app = app, key = "app_${app.componentKey}"))
+                }
+                entries.add(
+                    HomeListEntry.SectionTitle(
+                        title = "SOLIS",
+                        key = "solis_section_header",
+                        topPaddingDp = 24,
+                    ),
+                )
+                entries.add(HomeListEntry.SolisEntry)
+            } else {
+                entries.add(HomeListEntry.BottomSpacer)
+            }
+
+            return entries
         }
 
         fun factory(repository: AppRepository): ViewModelProvider.Factory =

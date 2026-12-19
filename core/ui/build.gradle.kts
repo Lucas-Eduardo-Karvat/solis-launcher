@@ -26,6 +26,10 @@ android {
     }
 }
 
+composeCompiler {
+    stabilityConfigurationFile = rootProject.layout.projectDirectory.file("compose_stability.conf")
+}
+
 dependencies {
     api(project(":core:model"))
     implementation(libs.androidx.core.ktx)

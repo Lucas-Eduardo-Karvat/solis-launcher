@@ -1,12 +1,14 @@
 package com.lucas.solis.core.ui
 
 import androidx.annotation.DrawableRes
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Open-source Lawnicons (Apache 2.0) vector icon catalog with Niagara Anycons-style
  * universal category fallback so 100% of installed apps get cohesive, razor-sharp icons.
  */
 object LawniconsCatalog {
+    private val resolvedCache = ConcurrentHashMap<String, Int>(256)
     private val packageMap: Map<String, Int> = mapOf(
         "com.lucas.solis" to R.drawable.ic_solis_sun,
         "br.com.bb.android" to R.drawable.ic_lawn_banco_do_brasil_bb,
@@ -134,10 +136,13 @@ object LawniconsCatalog {
     @DrawableRes
     fun resolve(packageName: String, label: String = ""): Int {
         packageMap[packageName]?.let { return it }
+        if (packageName.isNotEmpty()) {
+            resolvedCache[packageName]?.let { return it }
+        }
         val hint = "$packageName $label".lowercase()
-        return when {
-            hint.containsAny("camera", "cam", "foto") -> R.drawable.ic_lawn_generic_app
-            hint.containsAny("clock", "alarm", "timer", "relogio", "relógio") -> R.drawable.ic_lawn_generic_app
+        val resolved = when {
+            hint.containsAny("camera", "cam", "foto") -> R.drawable.ic_lawn_generic_camera
+            hint.containsAny("clock", "alarm", "timer", "relogio", "relógio") -> R.drawable.ic_lawn_generic_clock
             hint.containsAny("calendar", "agenda") -> R.drawable.ic_lawn_google_calendar
             hint.containsAny("dialer", "phone", "telefone", "call") -> R.drawable.ic_lawn_google_phone
             hint.containsAny("messag", "mms", "sms", "chat", "whats", "telegram") -> R.drawable.ic_lawn_google_messages
@@ -152,10 +157,14 @@ object LawniconsCatalog {
             hint.containsAny("shop", "store", "vending", "mercado", "amazon", "ifood", "delivery") -> R.drawable.ic_lawn_google_play_store
             hint.containsAny("file", "doc", "drive", "pdf", "arquiv") -> R.drawable.ic_lawn_files_by_google
             hint.containsAny("note", "keep", "nota", "todo", "task") -> R.drawable.ic_lawn_google_keep
-            hint.containsAny("setting", "config", "ajust") -> R.drawable.ic_lawn_generic_app
+            hint.containsAny("setting", "config", "ajust") -> R.drawable.ic_lawn_generic_settings
             hint.containsAny("game", "jogo", "play", "steam", "xbox", "roblox") -> R.drawable.ic_lawn_google_play_games
             else -> R.drawable.ic_lawn_generic_app
         }
+        if (packageName.isNotEmpty()) {
+            resolvedCache[packageName] = resolved
+        }
+        return resolved
     }
 
     private fun String.containsAny(vararg tokens: String): Boolean = tokens.any { this.contains(it) }

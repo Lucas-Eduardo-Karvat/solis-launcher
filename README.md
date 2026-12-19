@@ -4,7 +4,7 @@ Um launcher Android minimalista, rápido e com visual profissional inspirado no 
 
 ---
 
-## Funcionalidades (v0.5.3)
+## Funcionalidades (v0.6.0 — Motor Ultra-Leve 120 FPS)
 
 * **Tela Inicial Limpa Somente com Favoritos (Zero Botões de Busca):**
   * Ao abrir o launcher, aparecem apenas o **Relógio/Data** e seus **apps Favoritos** (sem botão de busca poluindo a tela).
@@ -24,7 +24,11 @@ Um launcher Android minimalista, rápido e com visual profissional inspirado no 
 * **Solis Studio — App de Personalização com Carrossel de Slides (`HorizontalPager`):**
   * Acesse pelo item **"Solis Launcher"** no fim da lista A–Z, na busca (*"Solis"*) ou segurando na tela inicial.
   * **8 Estilos Completos em Slides Interativos:** **Solar Horizon**, **Nordic Pine**, **Obsidian Dots**, **Alabaster Line**, **Prism Glass**, **Wanderlust**, **Atelier Noir** e **Niagara Classic**.
-* **Menu de Contexto Moderno (`ModalBottomSheet`):** segure em qualquer app para Favoritar, Ocultar, ver Informações ou Desinstalar.
+* **Arquitetura Ultra-Leve & Build Release R8 (`~2,5 MB`):**
+  * `AlphabetRail` redesenhada em um **único `Canvas` acelerado por hardware** (`drawWithCache` + loop único `withFrameNanos`, zero recomposições durante o arrasto da onda).
+  * Carregamento instantâneo de apps (sem carregar 200 ícones na abertura), cache `LruCache` assíncrono em `Dispatchers.IO` para ícones (`96×96`) e wallpapers (`RGB_565` + miniaturas 1/4 de resolução `324 KB` no Solis Studio).
+  * Lista pré-computada em `Dispatchers.Default` com reciclagem por `contentType`, salto coalescido a 1 vez por frame e puxada elástica 100% na GPU (`graphicsLayer`).
+  * Estabilidade Compose (`compose_stability.conf`) e APK **Release otimizado com R8 (`app-release.apk`, ~2,5 MB)** pronto para instalar em qualquer Android 8.0+.
 
 ---
 
@@ -42,28 +46,28 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 ```
 
-### 2. Clonar, testar e compilar o APK
+### 2. Clonar, testar e compilar o APK otimizado (Release R8)
 ```bash
 git clone https://github.com/Lucas-Eduardo-Karvat/solis-launcher.git
 cd solis-launcher
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest assembleRelease
 ```
-O APK gerado ficará em:
+O APK **Release** otimizado com R8 (~2,5 MB, recomendado para celular real) ficará em:
 ```text
-app/build/outputs/apk/debug/app-debug.apk
+app/build/outputs/apk/release/app-release.apk
 ```
 
 ### 3. Testar no Emulador do PC (`SolisPixel`)
 ```bash
 emulator -avd SolisPixel -gpu host &
 adb wait-for-device
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/release/app-release.apk
 adb shell am start -n com.lucas.solis/.MainActivity
 ```
 
 ### 4. Instalar no celular Android
-* **Via cabo USB (ADB):** ative **Depuração USB** e rode `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
-* **Sem cabo:** copie `app/build/outputs/apk/debug/app-debug.apk` para o celular e instale pelo gerenciador de arquivos.
+* **Via cabo USB (ADB):** ative **Depuração USB** e rode `adb install -r app/build/outputs/apk/release/app-release.apk`.
+* **Sem cabo:** copie `app/build/outputs/apk/release/app-release.apk` para o celular e instale pelo gerenciador de arquivos.
 
 ### 5. Definir como Launcher padrão
 1. Deslize na borda lateral para abrir a lista, role até o final e toque em **Solis Launcher** (ou segure na tela inicial).

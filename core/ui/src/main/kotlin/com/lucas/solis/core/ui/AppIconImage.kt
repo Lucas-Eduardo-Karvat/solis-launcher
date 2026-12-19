@@ -1,6 +1,5 @@
 package com.lucas.solis.core.ui
 
-import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
@@ -16,7 +15,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,15 +27,13 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.drawable.toBitmap
 import com.lucas.solis.core.model.IconVisualStyle
 import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 
 private val PastelAccentPalette = listOf(
     Color(0xFFFF7597),
@@ -54,58 +55,34 @@ private val StickerAccentPalette = listOf(
     Color(0xFFEC4899),
 )
 
-/**
- * Samples a vibrant dominant accent color from an Android [Drawable], falling back to a
- * deterministic palette color when the icon is monochrome or unavailable.
- */
-private fun extractVibrantAccent(drawable: Drawable?, packageKey: String, palette: List<Color>): Color {
-    if (drawable != null) {
-        val sampled = runCatching {
-            val bmp = drawable.toBitmap(width = 24, height = 24, config = Bitmap.Config.ARGB_8888)
-            var bestColor: Color? = null
-            var bestScore = 0f
-            for (y in 4 until 20 step 2) {
-                for (x in 4 until 20 step 2) {
-                    val px = bmp.getPixel(x, y)
-                    val a = (px ushr 24) and 0xFF
-                    if (a < 180) continue
-                    val r = ((px ushr 16) and 0xFF) / 255f
-                    val g = ((px ushr 8) and 0xFF) / 255f
-                    val b = (px and 0xFF) / 255f
-                    val mx = max(r, max(g, b))
-                    val mn = min(r, min(g, b))
-                    val sat = if (mx == 0f) 0f else (mx - mn) / mx
-                    val score = sat * (0.4f + 0.6f * mx)
-                    if (sat > 0.28f && mx > 0.22f && score > bestScore) {
-                        bestScore = score
-                        bestColor = Color(r, g, b, 1f)
-                    }
-                }
-            }
-            bestColor
-        }.getOrNull()
-        if (sampled != null) return sampled
-    }
+private fun deterministicAccent(packageKey: String, palette: List<Color>): Color {
     val idx = abs(packageKey.hashCode()) % palette.size
     return palette[idx]
 }
 
 /**
- * Renders a raw Android [Drawable] inside Jetpack Compose with memoized bitmap conversion.
+ * Renders a native app icon asynchronously via [AppIconCache] without blocking the UI thread.
  */
 @Composable
 fun AppIconImage(
-    drawable: Drawable?,
+    packageKey: String,
     contentDescription: String?,
     modifier: Modifier = Modifier,
     colorFilter: ColorFilter? = null,
 ) {
-    if (drawable == null) return
-    val bitmap = remember(drawable) {
-        drawable.toBitmap(width = 128, height = 128).asImageBitmap()
+    val context = LocalContext.current
+    var bitmap by remember(packageKey) { mutableStateOf(AppIconCache.peekBitmap(packageKey)) }
+
+    if (bitmap == null && packageKey.isNotEmpty()) {
+        LaunchedEffect(packageKey) {
+            val (loaded, _) = AppIconCache.loadIconData(context, packageKey)
+            if (loaded != null) bitmap = loaded
+        }
     }
+
+    val currentBitmap = bitmap ?: return
     Image(
-        bitmap = bitmap,
+        bitmap = currentBitmap,
         contentDescription = contentDescription,
         modifier = modifier,
         contentScale = ContentScale.Fit,
@@ -114,12 +91,13 @@ fun AppIconImage(
 }
 
 /**
- * Renders an app icon styled with Niagara Anycons-inspired visual treatments powered by
- * open-source Lawnicons vector drawables ([LawniconsCatalog]).
+ * High-performance Niagara Anycons-inspired app icon renderer powered by open-source
+ * Lawnicons vector drawables ([LawniconsCatalog]) and off-main-thread [AppIconCache].
+ * Zero PackageManager IPC or Bitmap rasterization ever runs on the UI thread.
  */
 @Composable
 fun StyledAppIcon(
-    drawable: Drawable?,
+    drawable: Drawable? = null,
     @DrawableRes fallbackVectorRes: Int? = null,
     contentDescription: String?,
     iconStyle: IconVisualStyle,
@@ -138,39 +116,41 @@ fun StyledAppIcon(
 
     when (iconStyle) {
         IconVisualStyle.LAWN_LINE -> {
-            // Pure borderless vector line icon floating directly over the wallpaper (Niagara Outlined style)
-            val tintColor = palette.iconLineTint
+            // Single crisp borderless vector draw (no redundant double shadow pass)
+            val tintFilter = remember(palette.iconLineTint) {
+                ColorFilter.tint(palette.iconLineTint, BlendMode.SrcIn)
+            }
             val glyphSize = (sizeDp * 0.78f).dp
             Box(
                 modifier = modifier.size(iconSize),
                 contentAlignment = Alignment.Center,
             ) {
-                if (palette.useTextShadow) {
-                    Image(
-                        painter = painterResource(id = lawnVectorRes),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(glyphSize)
-                            .offset(y = 1.dp),
-                        contentScale = ContentScale.Fit,
-                        colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.34f), BlendMode.SrcIn),
-                    )
-                }
                 Image(
                     painter = painterResource(id = lawnVectorRes),
                     contentDescription = contentDescription,
                     modifier = Modifier.size(glyphSize),
                     contentScale = ContentScale.Fit,
-                    colorFilter = ColorFilter.tint(tintColor, BlendMode.SrcIn),
+                    colorFilter = tintFilter,
                 )
             }
         }
 
         IconVisualStyle.NIAGARA_DOTS -> {
-            // Niagara Launcher signature distraction-free Minimal Dots
-            val dotColor = remember(drawable, packageKey) {
-                extractVibrantAccent(drawable, packageKey, PastelAccentPalette)
+            // Niagara Launcher signature distraction-free Minimal Dots (async accent via AppIconCache)
+            val context = LocalContext.current
+            var dotColor by remember(packageKey) {
+                mutableStateOf(
+                    AppIconCache.peekAccent(packageKey)
+                        ?: deterministicAccent(packageKey, PastelAccentPalette),
+                )
             }
+            if (packageKey.isNotEmpty() && AppIconCache.peekAccent(packageKey) == null) {
+                LaunchedEffect(packageKey) {
+                    val (_, sampled) = AppIconCache.loadIconData(context, packageKey)
+                    if (sampled != null) dotColor = sampled
+                }
+            }
+
             val dotDiameter = (sizeDp * 0.30f).coerceIn(7f, 13f).dp
             val haloDiameter = (sizeDp * 0.52f).coerceIn(13f, 22f).dp
             Box(
@@ -195,22 +175,32 @@ fun StyledAppIcon(
         }
 
         IconVisualStyle.SOFT_STICKER -> {
-            // Niagara Sticker: clean die-cut soft ivory sticker with vibrant tinted vector glyph
-            val accentColor = remember(drawable, packageKey) {
-                extractVibrantAccent(drawable, packageKey, StickerAccentPalette)
+            // Clean die-cut soft ivory sticker with vibrant tinted vector glyph (async accent)
+            val context = LocalContext.current
+            var accentColor by remember(packageKey) {
+                mutableStateOf(
+                    AppIconCache.peekAccent(packageKey)
+                        ?: deterministicAccent(packageKey, StickerAccentPalette),
+                )
             }
-            val shape = RoundedCornerShape(percent = 36)
+            if (packageKey.isNotEmpty() && AppIconCache.peekAccent(packageKey) == null) {
+                LaunchedEffect(packageKey) {
+                    val (_, sampled) = AppIconCache.loadIconData(context, packageKey)
+                    if (sampled != null) accentColor = sampled
+                }
+            }
+
+            val shape = remember { RoundedCornerShape(percent = 36) }
             val pad = (sizeDp * 0.19f).dp.coerceAtLeast(3.dp)
+            val tintFilter = remember(accentColor) { ColorFilter.tint(accentColor, BlendMode.SrcIn) }
             Box(modifier = modifier.size(iconSize)) {
-                // Soft subtle drop shadow
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .offset(y = 1.5.dp)
                         .clip(shape)
-                        .background(Color.Black.copy(alpha = 0.22f)),
+                        .background(Color.Black.copy(alpha = 0.20f)),
                 )
-                // Clean soft cream/white die-cut sticker card
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -225,7 +215,7 @@ fun StyledAppIcon(
                         contentDescription = contentDescription,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Fit,
-                        colorFilter = ColorFilter.tint(accentColor, BlendMode.SrcIn),
+                        colorFilter = tintFilter,
                     )
                 }
             }
@@ -234,11 +224,11 @@ fun StyledAppIcon(
         IconVisualStyle.PASTEL_TONAL -> {
             // Borderless Material You soft tonal capsule with matching pastel vector glyph
             val pastelColor = remember(packageKey) {
-                val idx = abs(packageKey.hashCode()) % PastelAccentPalette.size
-                PastelAccentPalette[idx]
+                deterministicAccent(packageKey, PastelAccentPalette)
             }
-            val shape = RoundedCornerShape(percent = 35)
+            val shape = remember { RoundedCornerShape(percent = 35) }
             val pad = (sizeDp * 0.20f).dp.coerceAtLeast(3.dp)
+            val tintFilter = remember(pastelColor) { ColorFilter.tint(pastelColor, BlendMode.SrcIn) }
             Box(
                 modifier = modifier
                     .size(iconSize)
@@ -252,18 +242,24 @@ fun StyledAppIcon(
                     contentDescription = contentDescription,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Fit,
-                    colorFilter = ColorFilter.tint(pastelColor, BlendMode.SrcIn),
+                    colorFilter = tintFilter,
                 )
             }
         }
 
         IconVisualStyle.FROSTED_GLASS -> {
-            // Translucent frosted squircle with ultra-fine specular edge + crisp Lawnicons vector glyph
-            val shape = RoundedCornerShape(percent = 32)
+            // Translucent frosted squircle with memoized specular border brush + crisp vector glyph
+            val shape = remember { RoundedCornerShape(percent = 32) }
             val pad = (sizeDp * 0.20f).dp.coerceAtLeast(3.dp)
             val glassTint = if (palette.useDarkText) Color.Black.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.12f)
-            val edgeStart = if (palette.useDarkText) Color.Black.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.36f)
-            val edgeEnd = if (palette.useDarkText) Color.Black.copy(alpha = 0.04f) else Color.White.copy(alpha = 0.06f)
+            val borderBrush = remember(palette.useDarkText) {
+                val edgeStart = if (palette.useDarkText) Color.Black.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.36f)
+                val edgeEnd = if (palette.useDarkText) Color.Black.copy(alpha = 0.04f) else Color.White.copy(alpha = 0.06f)
+                Brush.linearGradient(colors = listOf(edgeStart, edgeEnd))
+            }
+            val tintFilter = remember(palette.iconLineTint) {
+                ColorFilter.tint(palette.iconLineTint, BlendMode.SrcIn)
+            }
 
             Box(
                 modifier = modifier
@@ -272,7 +268,7 @@ fun StyledAppIcon(
                     .background(glassTint)
                     .border(
                         width = 0.8.dp,
-                        brush = Brush.linearGradient(colors = listOf(edgeStart, edgeEnd)),
+                        brush = borderBrush,
                         shape = shape,
                     )
                     .padding(pad),
@@ -283,18 +279,31 @@ fun StyledAppIcon(
                     contentDescription = contentDescription,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Fit,
-                    colorFilter = ColorFilter.tint(palette.iconLineTint, BlendMode.SrcIn),
+                    colorFilter = tintFilter,
                 )
             }
         }
 
         IconVisualStyle.ORIGINAL -> {
+            val context = LocalContext.current
+            var nativeBitmap: ImageBitmap? by remember(packageKey) {
+                mutableStateOf(AppIconCache.peekBitmap(packageKey))
+            }
+            if (nativeBitmap == null && packageKey.isNotEmpty() && fallbackVectorRes == null) {
+                LaunchedEffect(packageKey) {
+                    val (loaded, _) = AppIconCache.loadIconData(context, packageKey)
+                    if (loaded != null) nativeBitmap = loaded
+                }
+            }
+
             Box(modifier = modifier.size(iconSize), contentAlignment = Alignment.Center) {
-                if (drawable != null) {
-                    AppIconImage(
-                        drawable = drawable,
+                val bmp = nativeBitmap
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp,
                         contentDescription = contentDescription,
                         modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
                     )
                 } else {
                     Image(

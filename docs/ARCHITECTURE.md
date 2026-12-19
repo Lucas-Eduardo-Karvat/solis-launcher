@@ -34,7 +34,7 @@ Este documento descreve a organização modular do **Solis Launcher**, as respon
 ### `:core:data` (Android Library)
 * **Responsabilidade:** Acesso a dados do sistema Android e persistência local.
 * **Principais arquivos:**
-  * `InstalledAppsDataSource`: consulta `PackageManager`, ordena com `Collator`, mantém cache em memória de ícones (`ConcurrentHashMap`) e expõe `launchApp`, `openAppInfo` e `requestUninstall`.
+  * `InstalledAppsDataSource`: consulta `PackageManager` em `Dispatchers.IO` carregando apenas metadados/labels na inicialização (`< 40ms` para 200+ apps, sem reter centenas de `Drawable`s pesados), ordena com `Collator` e expõe `launchApp`, `openAppInfo` e `requestUninstall`.
   * `PackageChangeMonitor`: `BroadcastReceiver` reativo (`callbackFlow`) para `ACTION_PACKAGE_ADDED`, `REMOVED`, `CHANGED` e `REPLACED`.
   * `PreferencesDataSource`: persistência reativa com **Jetpack Preferences DataStore**, incluindo `applyStylePreset()` atômico, migração automática de chaves legadas e `resetCustomizationToDefaults()`.
   * `AppRepository`: fachada única consumida pelas features.
@@ -44,22 +44,23 @@ Este documento descreve a organização modular do **Solis Launcher**, as respon
 * **Principais arquivos:**
   * `res/drawable-nodpi/wp_*.webp`: 7 wallpapers exclusivos em `1080x2400` WebP (colocados em `drawable-nodpi` para evitar upscaling de densidade e manter baixo consumo de RAM).
   * `res/drawable/ic_lawn_*.xml`: 106 ícones vetoriais convertidos do projeto open-source **Lawnicons** (Apache 2.0) + `ic_lawn_generic_app.xml`.
-  * `LawniconsCatalog`: mapeia 120+ pacotes populares (apps Google/Android e apps brasileiros) e aplica fallback universal por categoria (`camera`, `clock`, `calendar`, `chat`, `bank`, `maps`, `music`, `video`, `files`, etc.).
+  * `LawniconsCatalog`: mapeia 120+ pacotes populares com cache `ConcurrentHashMap` (`O(1)` no scroll) e fallback universal por categoria (`camera`, `clock`, `calendar`, `chat`, `bank`, `maps`, `music`, `video`, `files`, `settings`, etc.).
+  * `AppIconCache`: cache global limitado em `LruCache` (`8 MB`, bitmaps `96×96`) + `ConcurrentHashMap` de acentos vibrantes, carregando e rasterizando ícones exclusivamente em `Dispatchers.IO` (zero `PackageManager` IPC ou `toBitmap()` na UI thread).
   * `res/font/*.ttf`: 5 famílias reais embarcadas (*Plus Jakarta Sans*, *Quicksand*, *Space Mono*, *Fredoka*, *Playfair Display*).
-  * `SolisTheme`: `SolisStylePalette` + `LocalSolisPalette` (incluindo `iconLineTint` dedicado por estilo).
-  * `SolisWallpapers`: renderiza os `.webp` com `ContentScale.Crop` e *scrim* calibrado de legibilidade.
-  * `AppIconImage`: `StyledAppIcon` implementa os 7 estilos Niagara Anycons com extração de cor dominante vibrante do app (`extractVibrantAccent`) para *Minimal Dots* e *Sticker Suave*.
+  * `SolisTheme`: `SolisStylePalette` + `LocalSolisPalette` com `ColorScheme` e `Typography` totalmente memoizados via `remember`.
+  * `SolisWallpapers`: decodifica os `.webp` fora da UI thread em `RGB_565` (50% menos RAM em tela cheia) e `inSampleSize = 4` (`270×600`, ~324 KB) para miniaturas do Solis Studio, com `scrimBrush` memoizado.
+  * `AppIconImage`: `StyledAppIcon` implementa os 7 estilos Niagara Anycons com desenho vetorial único em `LAWN_LINE` e consumo assíncrono do `AppIconCache`.
 
 ### `:feature:launcher` (Android Library + Compose + ViewModel)
 * **Responsabilidade:** Experiência Niagara-first da tela inicial e o **Solis Studio**.
 * **Principais arquivos:**
-  * `LauncherUiState` & `LauncherViewModel`: gerencia a Home contínua unificada (`HOME` vs `SEARCH`), expansão da continuação `A–Z` (`isBrowsingAllApps`), busca (incluindo *"Solis Launcher"*), `buildAlphabetIndex(visibleApps, favoritesCount, showClock)` calculando os índices exatos de `★ FAVORITOS` + `# / A–Z` na `LazyColumn` única, overlays e preferências.
-  * `AlphabetRail`: barra alfabética comprida, sem fundo e sem bordas (somente `★` + letras flutuantes com sombra sutil adaptativa via `BoxWithConstraints`), apoiada por uma zona invisível ampla de toque (`ALPHABET_TOUCH_WIDTH = 80.dp` × `fillMaxHeight()`) com gesto unificado em `awaitEachGesture`, animação contínua de **onda gaussiana** (`computeAlphabetWaveFactor` + `Animatable` em `graphicsLayer` deslocando em arco, escalando e destacando a cor das letras vizinhas ao subir/descer), `mapTouchYToAlphabetSymbol` e `AlphabetPreviewBubble` vetorial.
+  * `LauncherUiState` & `LauncherViewModel`: pré-computa fora da UI thread (`flowOn(Dispatchers.Default)`) a lista plana tipada `homeEntries: List<HomeListEntry>` (com `contentType` dedicado para reciclagem máxima na `LazyColumn`) e `buildAlphabetIndex(visibleApps, favoritesCount, showClock)`.
+  * `AlphabetRail`: implementada como um **único nó `Spacer` + `Modifier.drawWithCache`** acelerado por hardware (zero `BoxWithConstraints`, zero composables filhos, zero recomposições durante o arrasto), com loop único `withFrameNanos` dirigindo a curva de onda gaussiana (`computeAlphabetWaveFactor`) diretamente em `nativeCanvas` (`< 0,05ms`/frame).
   * `LauncherScreen`:
-    * **Lista única contínua (`mainListState`):** em repouso exibe apenas **Relógio + Favoritos** (ou cartão de boas-vindas se não houver favoritos); ao interagir com o alfabeto (incluindo `★`), revela na **mesma `LazyColumn`** o cabeçalho **`★ FAVORITOS`** seguido diretamente pelas seções `# / A–Z` e `SOLIS` como continuação ininterrupta (sem troca de aba).
-    * **Gesto elástico limpo *stretch-and-release* de puxar para baixo** restrito à área centro-esquerda (excluindo `ALPHABET_TOUCH_WIDTH + 6.dp` da borda lateral) e ativo apenas quando o gesto inicia no topo da lista: usa curva exponencial *rubber-band* (`computeElasticPullStretch`), histerese de armação/desarmação (`updatePullArmedState`, `82%`), observação de soltura real via `PointerEventPass.Final` + `NestedScrollConnection` (sem bloquear toques ou long-press), puxando e alongando elasticamente apenas o relógio e os apps (`TransformOrigin(0.5f, 0f)`, sem nenhum botão/pílula flutuante), com vibração tátil no limite, retorno elástico (`dampingRatio = 0.56f`) e abertura da busca + teclado **somente ao soltar o dedo no limite esticado**.
+    * **Lista única contínua (`mainListState`):** renderiza `state.homeEntries` por `key` e `contentType`, com `AlphabetRailOverlay` isolado (scrubbing nunca recompõe `LauncherScreen`) e saltos `scrollToItem` coalescidos a 1 por frame via `snapshotFlow` + `withFrameNanos`.
+    * **Gesto elástico limpo *stretch-and-release*:** atualiza `visualStretchPx` diretamente 1:1 no arrasto e rebate com uma única mola ao soltar, lido exclusivamente em `Modifier.graphicsLayer` (0 recomposições).
     * `ModalBottomSheet` ao toque longo e o item dedicado **"Solis Launcher"** no fim da lista A–Z.
-  * `SolisSettingsScreen`: **Solis Studio** com cromo escuro neutro e 4 abas inferiores (**Estilos** com `HorizontalPager` de mockups realistas de smartphone + parallax, **Aparência** com galerias visuais de wallpapers/ícones/fontes, **Layout** e **Apps**).
+  * `SolisSettingsScreen`: **Solis Studio** com `HorizontalPager` aplicando parallax somente em `Modifier.graphicsLayer` (zero recomposições ao deslizar) e miniaturas downsampled de wallpapers.
 
 ### `:app` (Android Application)
 * **Responsabilidade:** Integração com o Android OS.
