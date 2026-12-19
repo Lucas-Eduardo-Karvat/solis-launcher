@@ -65,9 +65,25 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 adb shell am start -n com.lucas.solis/.MainActivity
 ```
 
-### 4. Instalar no celular Android
+### 4. Instalar e receber atualizações automáticas no celular (estilo Play Store)
+
+#### Opção recomendada: **Obtainium** + GitHub Releases (1 toque para atualizar)
+Toda vez que uma nova tag `v*` é publicada neste repositório, o **GitHub Actions** compila automaticamente o APK **Release R8 assinado** (`~2,5 MB`) e publica na aba **Releases**.
+
+1. Instale o app gratuito **Obtainium** no seu Android (disponível em [github.com/ImranR98/Obtainium/releases](https://github.com/ImranR98/Obtainium/releases)).
+2. Abra o **Obtainium** → toque em **Adicionar App**.
+3. Cole a URL deste repositório:
+   ```text
+   https://github.com/Lucas-Eduardo-Karvat/solis-launcher
+   ```
+4. Toque em **Adicionar** → **Instalar**.
+5. Pronto! Sempre que sair uma nova versão, o Obtainium avisa no celular e você atualiza com 1 toque (mantendo seus favoritos e configurações).
+
+*(Nota: se você instalou anteriormente uma versão assinada com a chave `debug` local, desinstale-a apenas **esta primeira vez** antes de instalar pela Release oficial assinada do GitHub; a partir daí todas as atualizações futuras entram por cima automaticamente.)*
+
+#### Instalação manual
 * **Via cabo USB (ADB):** ative **Depuração USB** e rode `adb install -r app/build/outputs/apk/release/app-release.apk`.
-* **Sem cabo:** copie `app/build/outputs/apk/release/app-release.apk` para o celular e instale pelo gerenciador de arquivos.
+* **Download direto:** baixe o arquivo `SolisLauncher-v*.apk` mais recente na aba **Releases** deste repositório pelo navegador do celular.
 
 ### 5. Definir como Launcher padrão
 1. Deslize na borda lateral para abrir a lista, role até o final e toque em **Solis Launcher** (ou segure na tela inicial).
