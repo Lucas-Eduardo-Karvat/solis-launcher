@@ -1,8 +1,11 @@
 package com.lucas.solis.feature.launcher
 
+import android.Manifest
 import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -90,6 +93,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.HomeWidgetSnapshot
 import com.lucas.solis.core.model.IconSizeScale
 import com.lucas.solis.core.model.IconVisualStyle
 import com.lucas.solis.core.model.LauncherFont
@@ -136,6 +140,7 @@ private enum class StudioTab(val label: String, val icon: ImageVector) {
 @Composable
 fun SolisSettingsScreen(
     preferences: LauncherPreferences,
+    widgets: HomeWidgetSnapshot,
     sampleApps: List<AppInfo>,
     favorites: List<AppInfo>,
     hiddenApps: List<AppInfo>,
@@ -149,6 +154,8 @@ fun SolisSettingsScreen(
     onAlphabetAlwaysVisibleChange: (Boolean) -> Unit,
     onAlphabetSideChange: (AlphabetSide) -> Unit,
     onShowClockChange: (Boolean) -> Unit,
+    onShowWidgetsChange: (Boolean) -> Unit,
+    onRefreshWeather: () -> Unit,
     onUse24HourChange: (Boolean) -> Unit,
     onShowSearchIconChange: (Boolean) -> Unit,
     onListAlignmentChange: (ListAlignment) -> Unit,
@@ -261,9 +268,12 @@ fun SolisSettingsScreen(
 
                 StudioTab.LAYOUT -> LayoutStudioTab(
                     preferences = preferences,
+                    widgets = widgets,
                     onAlphabetAlwaysVisibleChange = onAlphabetAlwaysVisibleChange,
                     onAlphabetSideChange = onAlphabetSideChange,
                     onShowClockChange = onShowClockChange,
+                    onShowWidgetsChange = onShowWidgetsChange,
+                    onRefreshWeather = onRefreshWeather,
                     onUse24HourChange = onUse24HourChange,
                     onShowSearchIconChange = onShowSearchIconChange,
                     onListAlignmentChange = onListAlignmentChange,
@@ -1090,14 +1100,25 @@ private fun AppearanceStudioTab(
 @Composable
 private fun LayoutStudioTab(
     preferences: LauncherPreferences,
+    widgets: HomeWidgetSnapshot,
     onAlphabetAlwaysVisibleChange: (Boolean) -> Unit,
     onAlphabetSideChange: (AlphabetSide) -> Unit,
     onShowClockChange: (Boolean) -> Unit,
+    onShowWidgetsChange: (Boolean) -> Unit,
+    onRefreshWeather: () -> Unit,
     onUse24HourChange: (Boolean) -> Unit,
     onShowSearchIconChange: (Boolean) -> Unit,
     onListAlignmentChange: (ListAlignment) -> Unit,
     onListDensityChange: (ListDensity) -> Unit,
 ) {
+    val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            onRefreshWeather()
+        }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
@@ -1155,6 +1176,52 @@ private fun LayoutStudioTab(
                         checked = preferences.use24HourFormat,
                         onCheckedChange = onUse24HourChange,
                     )
+                    HorizontalDivider(
+                        color = StudioColors.Border,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                    StudioSwitchRow(
+                        title = "Clima e próximo alarme",
+                        subtitle = "Linha discreta abaixo da data (oculta automaticamente se indisponível)",
+                        checked = preferences.showWidgets,
+                        onCheckedChange = onShowWidgetsChange,
+                    )
+                    if (preferences.showWidgets && !widgets.hasLocationPermission) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(StudioColors.SurfaceHigh)
+                                .border(1.dp, StudioColors.Border, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Localização aproximada (opcional) para exibir o clima sem GPS ativo",
+                                fontFamily = studioFont,
+                                fontSize = 11.5.sp,
+                                color = StudioColors.TextSecondary,
+                                modifier = Modifier.weight(1f).padding(end = 10.dp),
+                            )
+                            Text(
+                                text = "Ativar clima",
+                                fontFamily = studioFont,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = StudioColors.Accent,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(StudioColors.Accent.copy(alpha = 0.14f))
+                                    .clickable {
+                                        locationPermissionLauncher.launch(
+                                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                                        )
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

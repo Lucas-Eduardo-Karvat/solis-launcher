@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.lucas.solis.core.data.AppRepository
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.HomeWidgetSnapshot
 import com.lucas.solis.core.model.IconSizeScale
 import com.lucas.solis.core.model.IconVisualStyle
 import com.lucas.solis.core.model.LauncherFont
@@ -14,8 +15,10 @@ import com.lucas.solis.core.model.LauncherPreferences
 import com.lucas.solis.core.model.LauncherStylePreset
 import com.lucas.solis.core.model.ListAlignment
 import com.lucas.solis.core.model.ListDensity
+import com.lucas.solis.core.model.NextAlarmInfo
 import com.lucas.solis.core.model.TextSizeScale
 import com.lucas.solis.core.model.WallpaperStyle
+import com.lucas.solis.core.model.WeatherInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -38,10 +41,29 @@ class LauncherViewModel(
     private val isBrowsingAllApps = MutableStateFlow(false)
     private val selectedAppForMenu = MutableStateFlow<AppInfo?>(null)
     private val isSettingsOpen = MutableStateFlow(false)
+    private val weatherState = MutableStateFlow<WeatherInfo?>(null)
+    private val locationPermissionState = MutableStateFlow(repository.hasWeatherLocationPermission())
+
+    init {
+        refreshWeather(force = false)
+    }
+
+    private val widgetsFlow = combine(
+        repository.nextAlarm(),
+        weatherState,
+        locationPermissionState,
+    ) { alarm, weather, hasPermission ->
+        HomeWidgetSnapshot(
+            nextAlarm = alarm,
+            weather = weather,
+            hasLocationPermission = hasPermission,
+        )
+    }
 
     val uiState: StateFlow<LauncherUiState> = combine(
         repository.installedApps(),
         repository.preferences,
+        widgetsFlow,
         searchQuery,
         isSearching,
         isBrowsingAllApps,
@@ -51,11 +73,12 @@ class LauncherViewModel(
         @Suppress("UNCHECKED_CAST")
         val allApps = values[0] as List<AppInfo>
         val prefs = values[1] as LauncherPreferences
-        val query = values[2] as String
-        val searching = values[3] as Boolean
-        val browsingAll = values[4] as Boolean
-        val selectedApp = values[5] as AppInfo?
-        val settingsOpen = values[6] as Boolean
+        val widgets = values[2] as HomeWidgetSnapshot
+        val query = values[3] as String
+        val searching = values[4] as Boolean
+        val browsingAll = values[5] as Boolean
+        val selectedApp = values[6] as AppInfo?
+        val settingsOpen = values[7] as Boolean
 
         val appByPackage = allApps.associateBy { it.packageName }
         val favorites = prefs.favoritePackages.mapNotNull { appByPackage[it] }
@@ -102,6 +125,7 @@ class LauncherViewModel(
             isSearching = searching,
             isBrowsingAllApps = browsingAll,
             preferences = prefs,
+            widgets = widgets,
             selectedAppForMenu = selectedApp,
             isSettingsOpen = settingsOpen,
             isLoading = false,
@@ -228,6 +252,26 @@ class LauncherViewModel(
 
     fun setShowClock(show: Boolean) {
         viewModelScope.launch { repository.setShowClock(show) }
+    }
+
+    fun setShowWidgets(show: Boolean) {
+        viewModelScope.launch { repository.setShowWidgets(show) }
+        if (show) refreshWeather(force = false)
+    }
+
+    fun onAlarmWidgetClick() {
+        repository.openSystemAlarms()
+    }
+
+    fun refreshWeather(force: Boolean = true) {
+        locationPermissionState.value = repository.hasWeatherLocationPermission()
+        if (!locationPermissionState.value) {
+            weatherState.value = null
+            return
+        }
+        viewModelScope.launch {
+            weatherState.value = repository.fetchCurrentWeather(forceRefresh = force)
+        }
     }
 
     fun setUse24HourFormat(use24Hour: Boolean) {

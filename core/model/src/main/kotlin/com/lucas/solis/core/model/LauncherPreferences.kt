@@ -15,6 +15,7 @@ data class LauncherPreferences(
     val showSearchIcon: Boolean = false,
     val homeFavoritesOnly: Boolean = false,
     val showClock: Boolean = true,
+    val showWidgets: Boolean = true,
     val use24HourFormat: Boolean = true,
     val listDensity: ListDensity = ListDensity.NORMAL,
     val listAlignment: ListAlignment = ListAlignment.START,

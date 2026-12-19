@@ -2,6 +2,7 @@ package com.lucas.solis.feature.launcher
 
 import androidx.compose.runtime.Immutable
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.HomeWidgetSnapshot
 import com.lucas.solis.core.model.LauncherPreferences
 
 /**
@@ -95,6 +96,7 @@ data class LauncherUiState(
     val isSearching: Boolean = false,
     val isBrowsingAllApps: Boolean = false,
     val preferences: LauncherPreferences = LauncherPreferences(),
+    val widgets: HomeWidgetSnapshot = HomeWidgetSnapshot(),
     val selectedAppForMenu: AppInfo? = null,
     val isSettingsOpen: Boolean = false,
     val isLoading: Boolean = true,

@@ -114,6 +114,7 @@ import com.lucas.solis.core.ui.SolisWallpaperBackground
 import com.lucas.solis.core.ui.StyledAppIcon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.abs
 import kotlin.math.exp
 import com.lucas.solis.core.ui.R as CoreUiR
 
@@ -160,6 +161,26 @@ internal fun updatePullArmedState(
 }
 
 /**
+ * Computes the negative LazyListState scroll offset that anchors a selected letter section
+ * (and its first apps) near the comfortable vertical center thumb zone (~36% down from top),
+ * while keeping ★ Favorites anchored cleanly at the top (0).
+ */
+internal fun computeCenteredAnchorOffsetPx(
+    symbol: Char,
+    viewportHeightPx: Int,
+): Int {
+    if (symbol == FAVORITES_STAR || viewportHeightPx <= 0) return 0
+    return -(viewportHeightPx * 0.36f).toInt()
+}
+
+private data class AlphabetScrollRequest(
+    val index: Int,
+    val offsetPx: Int,
+    val animate: Boolean,
+    val seq: Int,
+)
+
+/**
  * Main Niagara-inspired home screen for Solis Launcher:
  * - Clean Favorites-only Home at rest (no search buttons).
  * - Slim ★ + A-Z side rail with a wide, full-height invisible touch strip; ★ Favorites sits
@@ -193,21 +214,28 @@ fun LauncherScreen(
         }
     }
 
-    // Frame-coalesced scroll target: jumping rapidly across 5 letters in 1 frame executes 1 scrollToItem
-    val pendingScrollTarget = remember { mutableIntStateOf(-1) }
+    // Frame-coalesced scroll request with ergonomic center-screen anchoring
+    var pendingScrollRequest by remember { mutableStateOf<AlphabetScrollRequest?>(null) }
+    var scrollSeq by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
-        snapshotFlow { pendingScrollTarget.intValue }
-            .collectLatest { target ->
-                if (target >= 0) {
+        snapshotFlow { pendingScrollRequest }
+            .collectLatest { req ->
+                if (req != null) {
                     withFrameNanos { }
-                    if (mainListState.firstVisibleItemIndex != target ||
-                        mainListState.firstVisibleItemScrollOffset != 0
-                    ) {
-                        mainListState.scrollToItem(target)
+                    if (req.animate && abs(mainListState.firstVisibleItemIndex - req.index) <= 14) {
+                        mainListState.animateScrollToItem(
+                            index = req.index,
+                            scrollOffset = req.offsetPx,
+                        )
+                    } else {
+                        mainListState.scrollToItem(
+                            index = req.index,
+                            scrollOffset = req.offsetPx,
+                        )
                     }
-                    if (pendingScrollTarget.intValue == target) {
-                        pendingScrollTarget.intValue = -1
+                    if (pendingScrollRequest == req) {
+                        pendingScrollRequest = null
                     }
                 }
             }
@@ -236,6 +264,7 @@ fun LauncherScreen(
 
     // Center-to-left pure elastic rubber-band pull-and-release search (0 recompositions!)
     var containerWidthPx by remember { mutableIntStateOf(1) }
+    var containerHeightPx by remember { mutableIntStateOf(1) }
     var lastDownX by remember { mutableFloatStateOf(0f) }
     var gestureStartedAtTop by remember { mutableStateOf(true) }
     var rawPullDragPx by remember { mutableFloatStateOf(0f) }
@@ -421,6 +450,7 @@ fun LauncherScreen(
                         .fillMaxWidth()
                         .onGloballyPositioned { coords ->
                             containerWidthPx = coords.size.width.coerceAtLeast(1)
+                            containerHeightPx = coords.size.height.coerceAtLeast(1)
                         }
                         .pointerInput(Unit) {
                             // Observe touch-down zone, top-of-list status, and true finger release
@@ -452,6 +482,8 @@ fun LauncherScreen(
                     val onAppClickRef = remember(viewModel) { viewModel::onAppClick }
                     val onAppLongClickRef = remember(viewModel) { viewModel::onAppLongClick }
                     val onOpenStudioRef = remember(viewModel) { viewModel::onOpenSolisSettings }
+                    val onAlarmClickRef = remember(viewModel) { viewModel::onAlarmWidgetClick }
+                    val onWeatherClickRef = remember(viewModel) { { viewModel.refreshWeather(force = true) } }
 
                     // Pure GPU-phase elastic stretch (zero recompositions during drag or spring-back)
                     val contentModifier = Modifier
@@ -509,6 +541,14 @@ fun LauncherScreen(
                             }
                         }
                     } else {
+                        // Dynamic bottom breathing room allows even the final letters (V/Y/Z)
+                        // to anchor comfortably near the vertical center thumb zone!
+                        val dynamicBottomPad = if (state.isBrowsingAllApps) {
+                            with(density) { (containerHeightPx * 0.44f).toDp() }.coerceIn(180.dp, 360.dp)
+                        } else {
+                            52.dp
+                        }
+
                         // Unified continuous list powered by precomputed typed HomeListEntry items
                         LazyColumn(
                             state = mainListState,
@@ -517,7 +557,7 @@ fun LauncherScreen(
                                 start = listStartPadding,
                                 end = listEndPadding,
                                 top = if (prefs.showSearchIcon) 8.dp else 32.dp,
-                                bottom = 52.dp,
+                                bottom = dynamicBottomPad,
                             ),
                         ) {
                             items(
@@ -533,6 +573,10 @@ fun LauncherScreen(
                                         } else {
                                             Alignment.Start
                                         },
+                                        showWidgets = prefs.showWidgets,
+                                        widgets = state.widgets,
+                                        onAlarmClick = onAlarmClickRef,
+                                        onWeatherClick = onWeatherClickRef,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .combinedClickable(
@@ -604,12 +648,24 @@ fun LauncherScreen(
                             letters = state.availableLetters,
                             alwaysVisible = prefs.alphabetAlwaysVisible,
                             railOnRight = railOnRight,
-                            onSymbolSelected = { symbol ->
+                            containerHeightPx = containerHeightPx,
+                            onSymbolSelected = { symbol, isInitialTouch ->
                                 val targetIndex = latestLetterIndexMap[symbol] ?: 0
-                                if (!latestIsBrowsingAllApps) {
+                                val anchorOffset = computeCenteredAnchorOffsetPx(
+                                    symbol = symbol,
+                                    viewportHeightPx = containerHeightPx,
+                                )
+                                val wasAlreadyBrowsing = latestIsBrowsingAllApps
+                                if (!wasAlreadyBrowsing) {
                                     viewModel.setBrowsingAllApps(true)
                                 }
-                                pendingScrollTarget.intValue = targetIndex
+                                scrollSeq++
+                                pendingScrollRequest = AlphabetScrollRequest(
+                                    index = targetIndex,
+                                    offsetPx = anchorOffset,
+                                    animate = isInitialTouch && wasAlreadyBrowsing,
+                                    seq = scrollSeq,
+                                )
                             },
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -632,6 +688,7 @@ fun LauncherScreen(
         ) {
             SolisSettingsScreen(
                 preferences = prefs,
+                widgets = state.widgets,
                 sampleApps = sampleAppsForStudio,
                 favorites = state.favorites,
                 hiddenApps = state.hiddenApps,
@@ -645,6 +702,8 @@ fun LauncherScreen(
                 onAlphabetAlwaysVisibleChange = viewModel::setAlphabetAlwaysVisible,
                 onAlphabetSideChange = viewModel::setAlphabetSide,
                 onShowClockChange = viewModel::setShowClock,
+                onShowWidgetsChange = viewModel::setShowWidgets,
+                onRefreshWeather = { viewModel.refreshWeather(force = true) },
                 onUse24HourChange = viewModel::setUse24HourFormat,
                 onShowSearchIconChange = viewModel::setShowSearchIcon,
                 onListAlignmentChange = viewModel::setListAlignment,
@@ -683,11 +742,19 @@ private fun AlphabetRailOverlay(
     letters: List<Char>,
     alwaysVisible: Boolean,
     railOnRight: Boolean,
-    onSymbolSelected: (Char) -> Unit,
+    containerHeightPx: Int,
+    onSymbolSelected: (symbol: Char, isInitialTouch: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val density = LocalDensity.current
     var activeLetter by remember { mutableStateOf<Char?>(null) }
     var lastBubbleSymbol by remember { mutableStateOf(FAVORITES_STAR) }
+    val sharedWaveYPx = remember { mutableFloatStateOf(0f) }
+
+    val bubbleHalfPx = with(density) { 37.dp.toPx() }
+    val bubbleMinTopPx = with(density) { 24.dp.toPx() }
+    val bubbleMaxTopPx = (containerHeightPx - bubbleHalfPx * 2f - bubbleMinTopPx)
+        .coerceAtLeast(bubbleMinTopPx)
 
     Box(modifier = modifier) {
         AlphabetRail(
@@ -695,11 +762,12 @@ private fun AlphabetRailOverlay(
             activeLetter = activeLetter,
             alwaysVisible = alwaysVisible,
             isRightSide = railOnRight,
-            onLetterSelected = { symbol ->
+            sharedWaveYPx = sharedWaveYPx,
+            onLetterSelected = { symbol, isInitialTouch ->
                 if (symbol != activeLetter) {
                     activeLetter = symbol
                     lastBubbleSymbol = symbol
-                    onSymbolSelected(symbol)
+                    onSymbolSelected(symbol, isInitialTouch)
                 }
             },
             onInteractionEnd = { activeLetter = null },
@@ -708,24 +776,29 @@ private fun AlphabetRailOverlay(
             ),
         )
 
+        // Elevated high-contrast indicator gliding beside the active wave crest (GPU-only translationY)
         Box(
             modifier = Modifier
-                .align(if (railOnRight) Alignment.CenterEnd else Alignment.CenterStart)
+                .align(if (railOnRight) Alignment.TopEnd else Alignment.TopStart)
                 .padding(
-                    end = if (railOnRight) 84.dp else 0.dp,
-                    start = if (railOnRight) 0.dp else 84.dp,
-                ),
+                    end = if (railOnRight) 106.dp else 0.dp,
+                    start = if (railOnRight) 0.dp else 106.dp,
+                )
+                .graphicsLayer {
+                    val rawTop = sharedWaveYPx.floatValue - bubbleHalfPx
+                    translationY = rawTop.coerceIn(bubbleMinTopPx, bubbleMaxTopPx)
+                },
         ) {
             androidx.compose.animation.AnimatedVisibility(
                 visible = activeLetter != null,
-                enter = fadeIn(tween(110)) + scaleIn(
-                    initialScale = 0.76f,
+                enter = fadeIn(tween(95)) + scaleIn(
+                    initialScale = 0.78f,
                     animationSpec = spring(
                         dampingRatio = 0.72f,
                         stiffness = Spring.StiffnessMedium,
                     ),
                 ),
-                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.82f),
+                exit = fadeOut(tween(130)) + scaleOut(targetScale = 0.84f),
             ) {
                 AlphabetPreviewBubble(letter = lastBubbleSymbol)
             }

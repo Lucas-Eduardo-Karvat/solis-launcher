@@ -10,8 +10,10 @@ import com.lucas.solis.core.model.LauncherPreferences
 import com.lucas.solis.core.model.LauncherStylePreset
 import com.lucas.solis.core.model.ListAlignment
 import com.lucas.solis.core.model.ListDensity
+import com.lucas.solis.core.model.NextAlarmInfo
 import com.lucas.solis.core.model.TextSizeScale
 import com.lucas.solis.core.model.WallpaperStyle
+import com.lucas.solis.core.model.WeatherInfo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -23,8 +25,19 @@ class AppRepository(
     private val appsDataSource: InstalledAppsDataSource,
     private val preferencesDataSource: PreferencesDataSource,
     private val packageChangeMonitor: PackageChangeMonitor,
+    private val nextAlarmDataSource: NextAlarmDataSource,
+    private val weatherDataSource: WeatherDataSource,
 ) {
     val preferences: Flow<LauncherPreferences> = preferencesDataSource.preferences
+
+    fun nextAlarm(): Flow<NextAlarmInfo?> = nextAlarmDataSource.observeNextAlarm()
+
+    fun openSystemAlarms(): Boolean = nextAlarmDataSource.openSystemAlarms()
+
+    fun hasWeatherLocationPermission(): Boolean = weatherDataSource.hasLocationPermission()
+
+    suspend fun fetchCurrentWeather(forceRefresh: Boolean = false): WeatherInfo? =
+        weatherDataSource.fetchCurrentWeather(forceRefresh = forceRefresh)
 
     fun installedApps(): Flow<List<AppInfo>> = packageChangeMonitor
         .packageChanges()
@@ -67,6 +80,8 @@ class AppRepository(
         preferencesDataSource.setHomeFavoritesOnly(favoritesOnly)
 
     suspend fun setShowClock(show: Boolean) = preferencesDataSource.setShowClock(show)
+
+    suspend fun setShowWidgets(show: Boolean) = preferencesDataSource.setShowWidgets(show)
 
     suspend fun setUse24HourFormat(use24Hour: Boolean) = preferencesDataSource.setUse24HourFormat(use24Hour)
 

@@ -40,6 +40,7 @@ class PreferencesDataSource(private val context: Context) {
         val SHOW_SEARCH_ICON = booleanPreferencesKey("show_search_icon")
         val HOME_FAVORITES_ONLY = booleanPreferencesKey("home_favorites_only")
         val SHOW_CLOCK = booleanPreferencesKey("show_clock")
+        val SHOW_WIDGETS = booleanPreferencesKey("show_widgets")
         val USE_24H_FORMAT = booleanPreferencesKey("use_24h_format")
         val LIST_DENSITY = stringPreferencesKey("list_density")
         val LIST_ALIGNMENT = stringPreferencesKey("list_alignment")
@@ -74,6 +75,7 @@ class PreferencesDataSource(private val context: Context) {
         val showSearchIcon = prefs[Keys.SHOW_SEARCH_ICON] ?: false
         val homeFavoritesOnly = prefs[Keys.HOME_FAVORITES_ONLY] ?: false
         val showClock = prefs[Keys.SHOW_CLOCK] ?: true
+        val showWidgets = prefs[Keys.SHOW_WIDGETS] ?: true
         val use24HourFormat = prefs[Keys.USE_24H_FORMAT] ?: true
         val listDensity = parseEnum(prefs[Keys.LIST_DENSITY], ListDensity.NORMAL)
         val listAlignment = parseEnum(prefs[Keys.LIST_ALIGNMENT], ListAlignment.START)
@@ -92,6 +94,7 @@ class PreferencesDataSource(private val context: Context) {
             showSearchIcon = showSearchIcon,
             homeFavoritesOnly = homeFavoritesOnly,
             showClock = showClock,
+            showWidgets = showWidgets,
             use24HourFormat = use24HourFormat,
             listDensity = listDensity,
             listAlignment = listAlignment,
@@ -186,6 +189,12 @@ class PreferencesDataSource(private val context: Context) {
         }
     }
 
+    suspend fun setShowWidgets(show: Boolean) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.SHOW_WIDGETS] = show
+        }
+    }
+
     suspend fun setUse24HourFormat(use24Hour: Boolean) {
         context.solisDataStore.edit { prefs ->
             prefs[Keys.USE_24H_FORMAT] = use24Hour
@@ -228,6 +237,7 @@ class PreferencesDataSource(private val context: Context) {
             prefs.remove(Keys.SHOW_SEARCH_ICON)
             prefs.remove(Keys.HOME_FAVORITES_ONLY)
             prefs.remove(Keys.SHOW_CLOCK)
+            prefs.remove(Keys.SHOW_WIDGETS)
             prefs.remove(Keys.USE_24H_FORMAT)
             prefs.remove(Keys.LIST_DENSITY)
             prefs.remove(Keys.LIST_ALIGNMENT)

@@ -4,15 +4,18 @@ Um launcher Android minimalista, rápido e com visual profissional inspirado no 
 
 ---
 
-## Funcionalidades (v0.6.0 — Motor Ultra-Leve 120 FPS)
+## Funcionalidades (v0.7.0 — Ergonomia One-Hand, Onda Intensa & Widgets Integrados)
 
 * **Tela Inicial Limpa Somente com Favoritos (Zero Botões de Busca):**
   * Ao abrir o launcher, aparecem apenas o **Relógio/Data** e seus **apps Favoritos** (sem botão de busca poluindo a tela).
   * Segurar no relógio ou na área vazia também abre o **Solis Studio** rapidamente.
-* **Barra Alfabética `★` + `A–Z` Comprida, Sem Bordas e com Animação de Onda:**
-  * Apenas as letras puras (sem fundo e sem bordas, com sombra sutil adaptativa) estendidas ao longo da vertical da tela e apoiadas por uma faixa invisível de **`80.dp` × altura útil** com resposta instantânea ao toque.
-  * Conforme você sobe ou desce o dedo, uma **onda gaussiana contínua** (estilo Niagara) projeta suavemente a letra ativa e as vizinhas em arco horizontal com aumento orgânico de escala, brilho e cor de destaque em tempo real.
-  * A estrela **`★`** representa a seção **`★ FAVORITOS`** no início da **mesma lista contínua** logo acima de `# / A–Z` (sem trocar de aba). Apertar **Voltar**, **Home** ou abrir um app recolhe a lista de volta para a Home limpa só com Favoritos.
+* **Barra Alfabética `★` + `A–Z` na *Thumb Zone* com Onda Intensa e Ancoragem Central:**
+  * Posicionada de forma compacta e ergonômica na **zona confortável do dedão** (~52% da altura, centralizada em 53% com margens seguras para gestos do sistema e espelhamento destro/canhoto).
+  * **Onda gaussiana intensificada** em `Canvas` único (120 FPS, zero recomposições): arco horizontal amplo (`56.dp`), escala `1.85x`, abertura vertical dinâmica das letras vizinhas, anel de foco luminoso na letra ativa, indicador flutuante de alto contraste acompanhando a altura do dedo e **háptica tátil leve** respeitando a configuração do sistema.
+  * **Ancoragem central da lista:** ao selecionar qualquer letra, a seção e seus primeiros apps ancoram próximos ao **centro vertical da tela** (com *padding* inferior dinâmico para letras finais como `V`, `Y`, `Z` também ficarem ao alcance do dedão).
+* **Widgets Minimalistas Integrados (Clima & Próximo Alarme com Fallback Resiliente):**
+  * Linha discreta abaixo do relógio/data exibindo o **Próximo Alarme do Android** (`AlarmManager`, sem permissões extras e 0% polling) e **Clima atual** (Open-Meteo + localização aproximada em cache de 45 min, sem acordar GPS).
+  * **Fallback silencioso:** se não houver alarme agendado, permissão de localização ou internet, o bloco é omitido silenciosamente sem nunca quebrar a tela. Ativação opcional em 1 toque dentro de *Solis Studio → Layout*.
 * **Pesquisa Elástica Limpa "Esticar e Soltar" (Área Centro-Esquerda):**
   * Puxe para baixo sobre o relógio e os apps favoritos (excluindo a faixa alfabética lateral) para sentir apenas a animação elástica pura (*rubber-band*) esticando os próprios apps para baixo — **sem nenhum botão ou cápsula flutuante no topo**.
   * Ao atingir o limite esticado há uma vibração tátil discreta, e a busca + teclado abrem **somente ao soltar o dedo no limite**; soltando antes ou voltando para cima, os apps retornam com mola elástica sem abrir a busca.

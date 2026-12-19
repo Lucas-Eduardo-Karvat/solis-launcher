@@ -122,6 +122,44 @@ class LauncherIndexTest {
     }
 
     @Test
+    fun `computeThumbZoneSpan keeps alphabet compact in ergonomic center thumb zone`() {
+        val (top, slot, total) = computeThumbZoneSpan(
+            containerHeightPx = 2200,
+            itemCount = 24,
+            minSlotPx = 38f,
+            maxSlotPx = 74f,
+            minSpanPx = 680f,
+            maxSpanPx = 1180f,
+            safeMarginPx = 210f,
+        )
+        assertTrue(top >= 210f)
+        assertTrue(top + total <= 2200f - 210f)
+        assertTrue(total <= 1180f + 1f)
+        assertTrue(slot >= 38f)
+    }
+
+    @Test
+    fun `computeWaveVerticalSpreadPx fans neighboring letters away from peak`() {
+        val sigma = 150f
+        val maxSpread = 60f
+        val atPeak = computeWaveVerticalSpreadPx(500f, 500f, sigma, maxSpread, 1f)
+        val abovePeak = computeWaveVerticalSpreadPx(400f, 500f, sigma, maxSpread, 1f)
+        val belowPeak = computeWaveVerticalSpreadPx(600f, 500f, sigma, maxSpread, 1f)
+
+        assertEquals(0f, atPeak, 0.001f)
+        assertTrue(abovePeak < -10f)
+        assertTrue(belowPeak > 10f)
+        assertEquals(-abovePeak, belowPeak, 0.001f)
+    }
+
+    @Test
+    fun `computeCenteredAnchorOffsetPx anchors letters near vertical center and keeps star at top`() {
+        assertEquals(0, computeCenteredAnchorOffsetPx(FAVORITES_STAR, 2000))
+        val letterOffset = computeCenteredAnchorOffsetPx('M', 2000)
+        assertEquals(-720, letterOffset)
+    }
+
+    @Test
     fun `elastic pull physics stretches asymptotically and arms with hysteresis`() {
         val armDist = 300f
         val maxStretch = 280f
