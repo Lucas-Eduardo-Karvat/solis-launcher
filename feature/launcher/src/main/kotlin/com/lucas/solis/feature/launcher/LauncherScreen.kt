@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -103,7 +104,9 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
+import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
 import com.lucas.solis.core.model.IconVisualStyle
 import com.lucas.solis.core.model.ListAlignment
@@ -620,6 +623,11 @@ fun LauncherScreen(
                                         modifier = Modifier.padding(vertical = 8.dp),
                                     )
 
+                                    HomeListEntry.SolisHeader -> SolisSectionHeader(
+                                        centered = centeredList,
+                                        modifier = Modifier.padding(top = 24.dp),
+                                    )
+
                                     HomeListEntry.SolisEntry -> SolisBottomEntryRow(
                                         iconStyle = prefs.iconStyle,
                                         iconSizeDp = prefs.iconSizeScale.sizeDp,
@@ -648,6 +656,10 @@ fun LauncherScreen(
                             letters = state.availableLetters,
                             alwaysVisible = prefs.alphabetAlwaysVisible,
                             railOnRight = railOnRight,
+                            fontSize = prefs.alphabetFontSize,
+                            waveIntensity = prefs.alphabetWaveIntensity,
+                            showBubble = prefs.showAlphabetBubble,
+                            hapticsEnabled = prefs.alphabetHapticsEnabled,
                             containerHeightPx = containerHeightPx,
                             onSymbolSelected = { symbol, isInitialTouch ->
                                 val targetIndex = latestLetterIndexMap[symbol] ?: 0
@@ -689,10 +701,10 @@ fun LauncherScreen(
             SolisSettingsScreen(
                 preferences = prefs,
                 widgets = state.widgets,
+                allApps = state.visibleApps,
                 sampleApps = sampleAppsForStudio,
                 favorites = state.favorites,
                 hiddenApps = state.hiddenApps,
-                getAppIcon = viewModel::getAppIcon,
                 onApplyPreset = viewModel::applyStylePreset,
                 onWallpaperChange = viewModel::setWallpaperStyle,
                 onIconStyleChange = viewModel::setIconStyle,
@@ -701,6 +713,10 @@ fun LauncherScreen(
                 onIconSizeChange = viewModel::setIconSizeScale,
                 onAlphabetAlwaysVisibleChange = viewModel::setAlphabetAlwaysVisible,
                 onAlphabetSideChange = viewModel::setAlphabetSide,
+                onAlphabetFontSizeChange = viewModel::setAlphabetFontSize,
+                onAlphabetWaveIntensityChange = viewModel::setAlphabetWaveIntensity,
+                onShowAlphabetBubbleChange = viewModel::setShowAlphabetBubble,
+                onAlphabetHapticsChange = viewModel::setAlphabetHapticsEnabled,
                 onShowClockChange = viewModel::setShowClock,
                 onShowWidgetsChange = viewModel::setShowWidgets,
                 onRefreshWeather = { viewModel.refreshWeather(force = true) },
@@ -708,7 +724,8 @@ fun LauncherScreen(
                 onShowSearchIconChange = viewModel::setShowSearchIcon,
                 onListAlignmentChange = viewModel::setListAlignment,
                 onListDensityChange = viewModel::setListDensity,
-                onRemoveFavorite = viewModel::toggleFavorite,
+                onToggleFavorite = viewModel::toggleFavorite,
+                onMoveFavorite = viewModel::moveFavorite,
                 onUnhideApp = viewModel::toggleHidden,
                 onResetToDefaults = viewModel::resetCustomizationToDefaults,
                 onBack = { viewModel.setSettingsOpen(false) },
@@ -742,6 +759,10 @@ private fun AlphabetRailOverlay(
     letters: List<Char>,
     alwaysVisible: Boolean,
     railOnRight: Boolean,
+    fontSize: AlphabetFontSize,
+    waveIntensity: AlphabetWaveIntensity,
+    showBubble: Boolean,
+    hapticsEnabled: Boolean,
     containerHeightPx: Int,
     onSymbolSelected: (symbol: Char, isInitialTouch: Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -751,10 +772,11 @@ private fun AlphabetRailOverlay(
     var lastBubbleSymbol by remember { mutableStateOf(FAVORITES_STAR) }
     val sharedWaveYPx = remember { mutableFloatStateOf(0f) }
 
-    val bubbleHalfPx = with(density) { 37.dp.toPx() }
+    val bubbleHalfPx = with(density) { 36.dp.toPx() }
     val bubbleMinTopPx = with(density) { 24.dp.toPx() }
     val bubbleMaxTopPx = (containerHeightPx - bubbleHalfPx * 2f - bubbleMinTopPx)
         .coerceAtLeast(bubbleMinTopPx)
+    val bubbleEdgeOffsetDp = (waveIntensity.maxArchDp + 48f).coerceIn(72f, 118f).dp
 
     Box(modifier = modifier) {
         AlphabetRail(
@@ -762,6 +784,9 @@ private fun AlphabetRailOverlay(
             activeLetter = activeLetter,
             alwaysVisible = alwaysVisible,
             isRightSide = railOnRight,
+            fontSize = fontSize,
+            waveIntensity = waveIntensity,
+            hapticsEnabled = hapticsEnabled,
             sharedWaveYPx = sharedWaveYPx,
             onLetterSelected = { symbol, isInitialTouch ->
                 if (symbol != activeLetter) {
@@ -776,33 +801,72 @@ private fun AlphabetRailOverlay(
             ),
         )
 
-        // Elevated high-contrast indicator gliding beside the active wave crest (GPU-only translationY)
-        Box(
-            modifier = Modifier
-                .align(if (railOnRight) Alignment.TopEnd else Alignment.TopStart)
-                .padding(
-                    end = if (railOnRight) 106.dp else 0.dp,
-                    start = if (railOnRight) 0.dp else 106.dp,
-                )
-                .graphicsLayer {
-                    val rawTop = sharedWaveYPx.floatValue - bubbleHalfPx
-                    translationY = rawTop.coerceIn(bubbleMinTopPx, bubbleMaxTopPx)
-                },
-        ) {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = activeLetter != null,
-                enter = fadeIn(tween(95)) + scaleIn(
-                    initialScale = 0.78f,
-                    animationSpec = spring(
-                        dampingRatio = 0.72f,
-                        stiffness = Spring.StiffnessMedium,
-                    ),
-                ),
-                exit = fadeOut(tween(130)) + scaleOut(targetScale = 0.84f),
+        if (showBubble) {
+            // Elevated high-contrast indicator gliding beside the active wave crest (GPU-only translationY)
+            Box(
+                modifier = Modifier
+                    .align(if (railOnRight) Alignment.TopEnd else Alignment.TopStart)
+                    .padding(
+                        end = if (railOnRight) bubbleEdgeOffsetDp else 0.dp,
+                        start = if (railOnRight) 0.dp else bubbleEdgeOffsetDp,
+                    )
+                    .graphicsLayer {
+                        val rawTop = sharedWaveYPx.floatValue - bubbleHalfPx
+                        translationY = rawTop.coerceIn(bubbleMinTopPx, bubbleMaxTopPx)
+                    },
             ) {
-                AlphabetPreviewBubble(letter = lastBubbleSymbol)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = activeLetter != null,
+                    enter = fadeIn(tween(95)) + scaleIn(
+                        initialScale = 0.78f,
+                        animationSpec = spring(
+                            dampingRatio = 0.72f,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                    ),
+                    exit = fadeOut(tween(130)) + scaleOut(targetScale = 0.84f),
+                ) {
+                    AlphabetPreviewBubble(letter = lastBubbleSymbol)
+                }
             }
         }
+    }
+}
+
+/**
+ * Trailing ☀ SOLIS section header matching [FavoritesSectionHeader] at the end of the continuous list,
+ * grouping Solis Launcher and future Solis companion apps (Tasks, Alarm).
+ */
+@Composable
+private fun SolisSectionHeader(
+    centered: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalSolisPalette.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (centered) {
+            Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+        } else {
+            Arrangement.spacedBy(6.dp, Alignment.Start)
+        },
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.WbSunny,
+            contentDescription = null,
+            tint = palette.accent,
+            modifier = Modifier.size(13.dp),
+        )
+        Text(
+            text = "SOLIS",
+            style = MaterialTheme.typography.labelMedium.copy(
+                color = palette.accent,
+                letterSpacing = 1.4.sp,
+            ),
+        )
     }
 }
 

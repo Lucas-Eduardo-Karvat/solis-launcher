@@ -1,11 +1,12 @@
 package com.lucas.solis.feature.launcher
 
-import android.graphics.drawable.Drawable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.lucas.solis.core.data.AppRepository
+import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
+import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
 import com.lucas.solis.core.model.HomeWidgetSnapshot
 import com.lucas.solis.core.model.IconSizeScale
@@ -19,6 +20,7 @@ import com.lucas.solis.core.model.NextAlarmInfo
 import com.lucas.solis.core.model.TextSizeScale
 import com.lucas.solis.core.model.WallpaperStyle
 import com.lucas.solis.core.model.WeatherInfo
+import com.lucas.solis.core.ui.AppIconCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -61,7 +63,7 @@ class LauncherViewModel(
     }
 
     val uiState: StateFlow<LauncherUiState> = combine(
-        repository.installedApps(),
+        repository.installedApps(onPackageChanged = AppIconCache::invalidate),
         repository.preferences,
         widgetsFlow,
         searchQuery,
@@ -138,8 +140,6 @@ class LauncherViewModel(
             initialValue = LauncherUiState(),
         )
 
-    fun getAppIcon(packageName: String): Drawable? = repository.getAppIcon(packageName)
-
     fun onAppClick(app: AppInfo) {
         repository.launchApp(app)
         if (isSearching.value) {
@@ -173,6 +173,12 @@ class LauncherViewModel(
         viewModelScope.launch {
             repository.toggleFavorite(app.packageName)
             selectedAppForMenu.value = null
+        }
+    }
+
+    fun moveFavorite(app: AppInfo, moveUp: Boolean) {
+        viewModelScope.launch {
+            repository.moveFavorite(app.packageName, moveUp)
         }
     }
 
@@ -244,6 +250,22 @@ class LauncherViewModel(
 
     fun setAlphabetAlwaysVisible(alwaysVisible: Boolean) {
         viewModelScope.launch { repository.setAlphabetAlwaysVisible(alwaysVisible) }
+    }
+
+    fun setAlphabetFontSize(size: AlphabetFontSize) {
+        viewModelScope.launch { repository.setAlphabetFontSize(size) }
+    }
+
+    fun setAlphabetWaveIntensity(intensity: AlphabetWaveIntensity) {
+        viewModelScope.launch { repository.setAlphabetWaveIntensity(intensity) }
+    }
+
+    fun setShowAlphabetBubble(show: Boolean) {
+        viewModelScope.launch { repository.setShowAlphabetBubble(show) }
+    }
+
+    fun setAlphabetHapticsEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setAlphabetHapticsEnabled(enabled) }
     }
 
     fun setShowSearchIcon(show: Boolean) {
@@ -328,6 +350,10 @@ class LauncherViewModel(
                 offset += 1 // app row item
             }
 
+            // Trailing ☀ symbol jumps straight to the Solis apps section at the end of the list
+            letters.add(SOLIS_SUN)
+            indexMap[SOLIS_SUN] = offset
+
             return letters to indexMap
         }
 
@@ -374,13 +400,7 @@ class LauncherViewModel(
                     }
                     entries.add(HomeListEntry.AppRow(app = app, key = "app_${app.componentKey}"))
                 }
-                entries.add(
-                    HomeListEntry.SectionTitle(
-                        title = "SOLIS",
-                        key = "solis_section_header",
-                        topPaddingDp = 24,
-                    ),
-                )
+                entries.add(HomeListEntry.SolisHeader)
                 entries.add(HomeListEntry.SolisEntry)
             } else {
                 entries.add(HomeListEntry.BottomSpacer)

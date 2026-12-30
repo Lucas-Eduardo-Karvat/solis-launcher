@@ -1,5 +1,7 @@
 package com.lucas.solis.feature.launcher
 
+import com.lucas.solis.core.model.AlphabetFontSize
+import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
 import com.lucas.solis.core.model.IconVisualStyle
 import com.lucas.solis.core.model.LauncherFont
@@ -22,7 +24,7 @@ class LauncherIndexTest {
     }
 
     @Test
-    fun `buildAlphabetIndex prepends favorites star and computes exact unified LazyColumn offsets`() {
+    fun `buildAlphabetIndex prepends star appends sun and computes exact unified LazyColumn offsets`() {
         val apps = listOf(
             AppInfo("pkg.a1", "Act", "Alpha"),
             AppInfo("pkg.a2", "Act", "Amazon"),
@@ -30,20 +32,21 @@ class LauncherIndexTest {
         )
 
         // Unified LazyColumn with clock + 2 favorites:
-        // Clock(0), ★ FAVORITOS header(1), Fav1(2), Fav2(3), 'A' header(4), Alpha(5), Amazon(6), 'C' header(7), Calendar(8)
+        // Clock(0), ★ FAVORITOS(1), Fav1(2), Fav2(3), 'A'(4), Alpha(5), Amazon(6), 'C'(7), Calendar(8), ☀ SOLIS(9), Solis(10)
         val (letters, indexMap) = LauncherViewModel.buildAlphabetIndex(
             visibleApps = apps,
             favoritesCount = 2,
             showClock = true,
         )
 
-        assertEquals(listOf(FAVORITES_STAR, 'A', 'C'), letters)
+        assertEquals(listOf(FAVORITES_STAR, 'A', 'C', SOLIS_SUN), letters)
         assertEquals(0, indexMap[FAVORITES_STAR])
         assertEquals(4, indexMap['A'])
         assertEquals(7, indexMap['C'])
+        assertEquals(9, indexMap[SOLIS_SUN])
 
         // Unified LazyColumn without clock and 0 favorites:
-        // ★ FAVORITOS header(0), InlineEmptyHint(1), 'A' header(2), Alpha(3), Amazon(4), 'C' header(5)
+        // ★ FAVORITOS(0), InlineEmptyHint(1), 'A'(2), Alpha(3), Amazon(4), 'C'(5), Calendar(6), ☀ SOLIS(7)
         val (_, noClockIndexMap) = LauncherViewModel.buildAlphabetIndex(
             visibleApps = apps,
             favoritesCount = 0,
@@ -52,6 +55,7 @@ class LauncherIndexTest {
         assertEquals(0, noClockIndexMap[FAVORITES_STAR])
         assertEquals(2, noClockIndexMap['A'])
         assertEquals(5, noClockIndexMap['C'])
+        assertEquals(7, noClockIndexMap[SOLIS_SUN])
 
         // Verify precomputed HomeListEntry list aligns 1:1 with indexMap
         val favs = listOf(AppInfo("pkg.f1", "Act", "Fav1"), AppInfo("pkg.f2", "Act", "Fav2"))
@@ -65,13 +69,16 @@ class LauncherIndexTest {
         assertEquals(HomeListEntry.FavoritesHeader, entries[1])
         assertEquals("header_A", entries[indexMap['A']!!].key)
         assertEquals("header_C", entries[indexMap['C']!!].key)
+        assertEquals(HomeListEntry.SolisHeader, entries[indexMap[SOLIS_SUN]!!])
+        assertEquals(HomeListEntry.SolisEntry, entries[indexMap[SOLIS_SUN]!! + 1])
     }
 
     @Test
-    fun `buildAlphabetIndex returns star even when visible apps list is empty`() {
+    fun `buildAlphabetIndex returns star and sun even when visible apps list is empty`() {
         val (letters, indexMap) = LauncherViewModel.buildAlphabetIndex(visibleApps = emptyList())
-        assertEquals(listOf(FAVORITES_STAR), letters)
+        assertEquals(listOf(FAVORITES_STAR, SOLIS_SUN), letters)
         assertEquals(0, indexMap[FAVORITES_STAR])
+        assertEquals(3, indexMap[SOLIS_SUN])
     }
 
     @Test
@@ -79,6 +86,10 @@ class LauncherIndexTest {
         val defaults = LauncherPreferences()
         assertFalse(defaults.alphabetAlwaysVisible)
         assertFalse(defaults.showSearchIcon)
+        assertEquals(AlphabetFontSize.MEDIUM, defaults.alphabetFontSize)
+        assertEquals(AlphabetWaveIntensity.NORMAL, defaults.alphabetWaveIntensity)
+        assertTrue(defaults.showAlphabetBubble)
+        assertTrue(defaults.alphabetHapticsEnabled)
 
         assertEquals(8, LauncherStylePreset.entries.size)
         assertEquals(8, WallpaperStyle.entries.size)
@@ -122,20 +133,23 @@ class LauncherIndexTest {
     }
 
     @Test
-    fun `computeThumbZoneSpan keeps alphabet compact in ergonomic center thumb zone`() {
+    fun `computeThumbZoneSpan keeps upper ceiling comfortable while extending further downward`() {
         val (top, slot, total) = computeThumbZoneSpan(
             containerHeightPx = 2200,
-            itemCount = 24,
-            minSlotPx = 38f,
-            maxSlotPx = 74f,
-            minSpanPx = 680f,
-            maxSpanPx = 1180f,
-            safeMarginPx = 210f,
+            itemCount = 26,
+            minSlotPx = 48f,
+            maxSlotPx = 88f,
+            minSpanPx = 820f,
+            maxSpanPx = 1540f,
+            topSafeMarginPx = 250f,
+            bottomSafeMarginPx = 76f,
         )
-        assertTrue(top >= 210f)
-        assertTrue(top + total <= 2200f - 210f)
-        assertTrue(total <= 1180f + 1f)
-        assertTrue(slot >= 38f)
+        assertTrue(top >= 250f)
+        assertTrue(top + total <= 2200f - 76f)
+        assertTrue(slot >= 48f)
+        // Center sits comfortably in the lower thumb zone (below 50% of screen height)
+        val centerY = top + total / 2f
+        assertTrue(centerY > 2200f * 0.50f)
     }
 
     @Test

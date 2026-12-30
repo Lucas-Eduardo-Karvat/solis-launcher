@@ -8,7 +8,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
+import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.IconSizeScale
 import com.lucas.solis.core.model.IconVisualStyle
 import com.lucas.solis.core.model.LauncherFont
@@ -37,8 +39,11 @@ class PreferencesDataSource(private val context: Context) {
         val ICON_STYLE = stringPreferencesKey("icon_style")
         val ALPHABET_SIDE = stringPreferencesKey("alphabet_side")
         val ALPHABET_ALWAYS_VISIBLE = booleanPreferencesKey("alphabet_always_visible")
+        val ALPHABET_FONT_SIZE = stringPreferencesKey("alphabet_font_size")
+        val ALPHABET_WAVE_INTENSITY = stringPreferencesKey("alphabet_wave_intensity")
+        val SHOW_ALPHABET_BUBBLE = booleanPreferencesKey("show_alphabet_bubble")
+        val ALPHABET_HAPTICS_ENABLED = booleanPreferencesKey("alphabet_haptics_enabled")
         val SHOW_SEARCH_ICON = booleanPreferencesKey("show_search_icon")
-        val HOME_FAVORITES_ONLY = booleanPreferencesKey("home_favorites_only")
         val SHOW_CLOCK = booleanPreferencesKey("show_clock")
         val SHOW_WIDGETS = booleanPreferencesKey("show_widgets")
         val USE_24H_FORMAT = booleanPreferencesKey("use_24h_format")
@@ -72,8 +77,11 @@ class PreferencesDataSource(private val context: Context) {
 
         val side = parseEnum(prefs[Keys.ALPHABET_SIDE], AlphabetSide.RIGHT)
         val alphabetAlwaysVisible = prefs[Keys.ALPHABET_ALWAYS_VISIBLE] ?: false
+        val alphabetFontSize = parseEnum(prefs[Keys.ALPHABET_FONT_SIZE], AlphabetFontSize.MEDIUM)
+        val alphabetWaveIntensity = parseEnum(prefs[Keys.ALPHABET_WAVE_INTENSITY], AlphabetWaveIntensity.NORMAL)
+        val showAlphabetBubble = prefs[Keys.SHOW_ALPHABET_BUBBLE] ?: true
+        val alphabetHapticsEnabled = prefs[Keys.ALPHABET_HAPTICS_ENABLED] ?: true
         val showSearchIcon = prefs[Keys.SHOW_SEARCH_ICON] ?: false
-        val homeFavoritesOnly = prefs[Keys.HOME_FAVORITES_ONLY] ?: false
         val showClock = prefs[Keys.SHOW_CLOCK] ?: true
         val showWidgets = prefs[Keys.SHOW_WIDGETS] ?: true
         val use24HourFormat = prefs[Keys.USE_24H_FORMAT] ?: true
@@ -91,8 +99,11 @@ class PreferencesDataSource(private val context: Context) {
             iconStyle = iconStyle,
             alphabetSide = side,
             alphabetAlwaysVisible = alphabetAlwaysVisible,
+            alphabetFontSize = alphabetFontSize,
+            alphabetWaveIntensity = alphabetWaveIntensity,
+            showAlphabetBubble = showAlphabetBubble,
+            alphabetHapticsEnabled = alphabetHapticsEnabled,
             showSearchIcon = showSearchIcon,
-            homeFavoritesOnly = homeFavoritesOnly,
             showClock = showClock,
             showWidgets = showWidgets,
             use24HourFormat = use24HourFormat,
@@ -116,6 +127,24 @@ class PreferencesDataSource(private val context: Context) {
             } else {
                 current.add(packageName)
             }
+            prefs[Keys.FAVORITES_ORDERED] = current.joinToString("\n")
+        }
+    }
+
+    suspend fun moveFavorite(packageName: String, moveUp: Boolean) {
+        context.solisDataStore.edit { prefs ->
+            val current = prefs[Keys.FAVORITES_ORDERED]
+                ?.split("\n")
+                ?.filter { it.isNotBlank() }
+                ?.toMutableList()
+                ?: return@edit
+
+            val idx = current.indexOf(packageName)
+            if (idx < 0) return@edit
+            val targetIdx = if (moveUp) idx - 1 else idx + 1
+            if (targetIdx !in current.indices) return@edit
+            val item = current.removeAt(idx)
+            current.add(targetIdx, item)
             prefs[Keys.FAVORITES_ORDERED] = current.joinToString("\n")
         }
     }
@@ -171,15 +200,33 @@ class PreferencesDataSource(private val context: Context) {
         }
     }
 
-    suspend fun setShowSearchIcon(show: Boolean) {
+    suspend fun setAlphabetFontSize(size: AlphabetFontSize) {
         context.solisDataStore.edit { prefs ->
-            prefs[Keys.SHOW_SEARCH_ICON] = show
+            prefs[Keys.ALPHABET_FONT_SIZE] = size.name
         }
     }
 
-    suspend fun setHomeFavoritesOnly(favoritesOnly: Boolean) {
+    suspend fun setAlphabetWaveIntensity(intensity: AlphabetWaveIntensity) {
         context.solisDataStore.edit { prefs ->
-            prefs[Keys.HOME_FAVORITES_ONLY] = favoritesOnly
+            prefs[Keys.ALPHABET_WAVE_INTENSITY] = intensity.name
+        }
+    }
+
+    suspend fun setShowAlphabetBubble(show: Boolean) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.SHOW_ALPHABET_BUBBLE] = show
+        }
+    }
+
+    suspend fun setAlphabetHapticsEnabled(enabled: Boolean) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.ALPHABET_HAPTICS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setShowSearchIcon(show: Boolean) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.SHOW_SEARCH_ICON] = show
         }
     }
 
@@ -234,8 +281,11 @@ class PreferencesDataSource(private val context: Context) {
             prefs.remove(Keys.LEGACY_SHOW_APP_ICONS)
             prefs.remove(Keys.ALPHABET_SIDE)
             prefs.remove(Keys.ALPHABET_ALWAYS_VISIBLE)
+            prefs.remove(Keys.ALPHABET_FONT_SIZE)
+            prefs.remove(Keys.ALPHABET_WAVE_INTENSITY)
+            prefs.remove(Keys.SHOW_ALPHABET_BUBBLE)
+            prefs.remove(Keys.ALPHABET_HAPTICS_ENABLED)
             prefs.remove(Keys.SHOW_SEARCH_ICON)
-            prefs.remove(Keys.HOME_FAVORITES_ONLY)
             prefs.remove(Keys.SHOW_CLOCK)
             prefs.remove(Keys.SHOW_WIDGETS)
             prefs.remove(Keys.USE_24H_FORMAT)

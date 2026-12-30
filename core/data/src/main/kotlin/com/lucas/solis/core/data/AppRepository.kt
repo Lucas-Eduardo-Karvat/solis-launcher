@@ -1,7 +1,8 @@
 package com.lucas.solis.core.data
 
-import android.graphics.drawable.Drawable
+import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
+import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
 import com.lucas.solis.core.model.IconSizeScale
 import com.lucas.solis.core.model.IconVisualStyle
@@ -16,10 +17,11 @@ import com.lucas.solis.core.model.WallpaperStyle
 import com.lucas.solis.core.model.WeatherInfo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 
 /**
- * Single source of truth for installed applications and launcher preferences.
+ * Single source of truth for installed applications, system widgets, and launcher preferences.
  */
 class AppRepository(
     private val appsDataSource: InstalledAppsDataSource,
@@ -39,17 +41,15 @@ class AppRepository(
     suspend fun fetchCurrentWeather(forceRefresh: Boolean = false): WeatherInfo? =
         weatherDataSource.fetchCurrentWeather(forceRefresh = forceRefresh)
 
-    fun installedApps(): Flow<List<AppInfo>> = packageChangeMonitor
+    fun installedApps(onPackageChanged: (String) -> Unit = {}): Flow<List<AppInfo>> = packageChangeMonitor
         .packageChanges()
         .onStart { emit(null) }
-        .map { changedPkg ->
+        .onEach { changedPkg ->
             if (changedPkg != null) {
-                appsDataSource.invalidateIcon(changedPkg)
+                onPackageChanged(changedPkg)
             }
-            appsDataSource.loadLaunchableApps()
         }
-
-    fun getAppIcon(packageName: String): Drawable? = appsDataSource.getIcon(packageName)
+        .map { appsDataSource.loadLaunchableApps() }
 
     fun launchApp(app: AppInfo): Boolean = appsDataSource.launchApp(app)
 
@@ -58,6 +58,9 @@ class AppRepository(
     fun requestUninstall(packageName: String) = appsDataSource.requestUninstall(packageName)
 
     suspend fun toggleFavorite(packageName: String) = preferencesDataSource.toggleFavorite(packageName)
+
+    suspend fun moveFavorite(packageName: String, moveUp: Boolean) =
+        preferencesDataSource.moveFavorite(packageName, moveUp)
 
     suspend fun toggleHidden(packageName: String) = preferencesDataSource.toggleHidden(packageName)
 
@@ -74,10 +77,19 @@ class AppRepository(
     suspend fun setAlphabetAlwaysVisible(alwaysVisible: Boolean) =
         preferencesDataSource.setAlphabetAlwaysVisible(alwaysVisible)
 
-    suspend fun setShowSearchIcon(show: Boolean) = preferencesDataSource.setShowSearchIcon(show)
+    suspend fun setAlphabetFontSize(size: AlphabetFontSize) =
+        preferencesDataSource.setAlphabetFontSize(size)
 
-    suspend fun setHomeFavoritesOnly(favoritesOnly: Boolean) =
-        preferencesDataSource.setHomeFavoritesOnly(favoritesOnly)
+    suspend fun setAlphabetWaveIntensity(intensity: AlphabetWaveIntensity) =
+        preferencesDataSource.setAlphabetWaveIntensity(intensity)
+
+    suspend fun setShowAlphabetBubble(show: Boolean) =
+        preferencesDataSource.setShowAlphabetBubble(show)
+
+    suspend fun setAlphabetHapticsEnabled(enabled: Boolean) =
+        preferencesDataSource.setAlphabetHapticsEnabled(enabled)
+
+    suspend fun setShowSearchIcon(show: Boolean) = preferencesDataSource.setShowSearchIcon(show)
 
     suspend fun setShowClock(show: Boolean) = preferencesDataSource.setShowClock(show)
 

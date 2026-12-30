@@ -142,3 +142,21 @@ enum class IconSizeScale(val displayName: String, val sizeDp: Int) {
     MEDIUM("Médio", 36),
     LARGE("Grande", 44),
 }
+
+enum class AlphabetFontSize(val displayName: String, val sizeSp: Float) {
+    SMALL("Pequena", 9.0f),
+    MEDIUM("Média", 10.0f),
+    LARGE("Grande", 11.5f),
+}
+
+enum class AlphabetWaveIntensity(
+    val displayName: String,
+    val maxArchDp: Float,
+    val maxScale: Float,
+    val verticalSpreadDp: Float,
+) {
+    OFF("Sem onda", 0f, 1.0f, 0f),
+    SUBTLE("Suave", 32f, 1.45f, 14f),
+    NORMAL("Normal", 52f, 1.78f, 24f),
+    INTENSE("Intensa", 66f, 1.95f, 30f),
+}

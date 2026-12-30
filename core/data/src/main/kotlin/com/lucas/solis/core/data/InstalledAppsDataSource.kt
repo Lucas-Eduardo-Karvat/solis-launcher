@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -13,14 +12,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.Collator
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Queries installed launchable apps from [PackageManager] and caches app icons in memory.
+ * Queries installed launchable apps from [PackageManager] without holding heavy Drawables
+ * in memory (icons are rasterized lazily off-thread by `AppIconCache` in `:core:ui`).
  */
 class InstalledAppsDataSource(private val context: Context) {
-
-    private val iconCache = ConcurrentHashMap<String, Drawable>()
 
     suspend fun loadLaunchableApps(): List<AppInfo> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
@@ -59,19 +56,6 @@ class InstalledAppsDataSource(private val context: Context) {
             }
             .sortedWith { a, b -> collator.compare(a.label, b.label) }
             .toList()
-    }
-
-    fun getIcon(packageName: String): Drawable? {
-        iconCache[packageName]?.let { return it }
-        return runCatching {
-            val icon = context.packageManager.getApplicationIcon(packageName)
-            iconCache[packageName] = icon
-            icon
-        }.getOrNull()
-    }
-
-    fun invalidateIcon(packageName: String) {
-        iconCache.remove(packageName)
     }
 
     fun launchApp(app: AppInfo): Boolean {

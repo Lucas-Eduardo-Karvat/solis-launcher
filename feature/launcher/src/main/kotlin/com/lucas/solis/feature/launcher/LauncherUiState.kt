@@ -56,6 +56,12 @@ sealed interface HomeListEntry {
     }
 
     @Immutable
+    data object SolisHeader : HomeListEntry {
+        override val key: String = "solis_section_header"
+        override val contentType: Int = TYPE_SOLIS_HEADER
+    }
+
+    @Immutable
     data object SolisEntry : HomeListEntry {
         override val key: String = "solis_launcher_entry"
         override val contentType: Int = TYPE_SOLIS_ENTRY
@@ -76,6 +82,7 @@ sealed interface HomeListEntry {
         const val TYPE_EMPTY_INLINE = 6
         const val TYPE_SOLIS_ENTRY = 7
         const val TYPE_SPACER = 8
+        const val TYPE_SOLIS_HEADER = 9
     }
 }
 
@@ -90,8 +97,8 @@ data class LauncherUiState(
     val filteredApps: List<AppInfo> = emptyList(),
     val homeEntries: List<HomeListEntry> = emptyList(),
     val showSolisSettingsInSearch: Boolean = false,
-    val availableLetters: List<Char> = listOf(FAVORITES_STAR),
-    val letterToListIndex: Map<Char, Int> = mapOf(FAVORITES_STAR to 0),
+    val availableLetters: List<Char> = listOf(FAVORITES_STAR, SOLIS_SUN),
+    val letterToListIndex: Map<Char, Int> = mapOf(FAVORITES_STAR to 0, SOLIS_SUN to 1),
     val searchQuery: String = "",
     val isSearching: Boolean = false,
     val isBrowsingAllApps: Boolean = false,
