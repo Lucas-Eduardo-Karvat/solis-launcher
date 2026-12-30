@@ -1,5 +1,9 @@
 package com.lucas.solis.core.ui
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,7 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -34,12 +38,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.lucas.solis.core.model.HomeWidgetSnapshot
 import com.lucas.solis.core.model.WeatherConditionType
-import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -58,6 +63,9 @@ private fun WeatherConditionType.toIcon(): ImageVector = when (this) {
 /**
  * Refined Niagara-style clock, date, and quiet integrated metadata strip (weather + next alarm).
  *
+ * Uses Android's native [Intent.ACTION_TIME_TICK] broadcast instead of coroutine `delay()` so
+ * the clock stays 100% accurate after deep Doze sleep with zero background polling.
+ *
  * Resilience: when [showWidgets] is false or neither weather nor next alarm data is available,
  * the widget row is silently omitted with zero visual clutter.
  */
@@ -71,26 +79,49 @@ fun SolisClockHeader(
     onWeatherClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMillis = System.currentTimeMillis()
-            val millisUntilNextMinute = 60_000L - (nowMillis % 60_000L)
-            delay(millisUntilNextMinute.coerceAtLeast(1_000L))
+    DisposableEffect(context) {
+        nowMillis = System.currentTimeMillis()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                nowMillis = System.currentTimeMillis()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_TICK)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        val registered = runCatching {
+            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            true
+        }.getOrDefault(false)
+
+        onDispose {
+            if (registered) {
+                runCatching { context.unregisterReceiver(receiver) }
+            }
         }
     }
 
+    val locale = Locale.getDefault()
     val dateTime = remember(nowMillis) {
         Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault())
     }
-    val timeText = remember(dateTime, use24HourFormat) {
+    val timeText = remember(dateTime, use24HourFormat, locale) {
         val pattern = if (use24HourFormat) "HH:mm" else "hh:mm a"
-        dateTime.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
+        dateTime.format(DateTimeFormatter.ofPattern(pattern, locale))
     }
-    val dateText = remember(dateTime) {
-        dateTime.format(DateTimeFormatter.ofPattern("EEE, d 'de' MMMM", Locale.getDefault()))
-            .replaceFirstChar { it.uppercase() }
+    val dateText = remember(dateTime, locale) {
+        val pattern = if (locale.language.equals("pt", ignoreCase = true)) {
+            "EEE, d 'de' MMMM"
+        } else {
+            "EEE, MMM d"
+        }
+        dateTime.format(DateTimeFormatter.ofPattern(pattern, locale))
+            .replaceFirstChar { it.uppercase(locale) }
     }
 
     val palette = LocalSolisPalette.current
@@ -108,7 +139,17 @@ fun SolisClockHeader(
 
     val weather = if (showWidgets) widgets.weather else null
     val nextAlarm = if (showWidgets) widgets.nextAlarm else null
-    val hasAnyWidget = weather != null || nextAlarm != null
+    val formattedAlarmTime = remember(nextAlarm, use24HourFormat, nowMillis, locale) {
+        nextAlarm?.let { alarm ->
+            val alarmZone = Instant.ofEpochMilli(alarm.triggerTimeMillis).atZone(ZoneId.systemDefault())
+            val within24h = (alarm.triggerTimeMillis - nowMillis) in 0L..(24L * 60L * 60L * 1000L)
+            val timePart = if (use24HourFormat) "HH:mm" else "hh:mm a"
+            val pattern = if (within24h) timePart else "EEE, $timePart"
+            alarmZone.format(DateTimeFormatter.ofPattern(pattern, locale))
+                .replaceFirstChar { it.uppercase(locale) }
+        }
+    }
+    val hasAnyWidget = weather != null || formattedAlarmTime != null
 
     Column(
         modifier = modifier,
@@ -164,7 +205,7 @@ fun SolisClockHeader(
                     }
                 }
 
-                if (weather != null && nextAlarm != null) {
+                if (weather != null && formattedAlarmTime != null) {
                     Text(
                         text = "·",
                         style = MaterialTheme.typography.bodyMedium.copy(
@@ -175,7 +216,7 @@ fun SolisClockHeader(
                     )
                 }
 
-                if (nextAlarm != null) {
+                if (formattedAlarmTime != null) {
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
@@ -191,7 +232,7 @@ fun SolisClockHeader(
                             modifier = Modifier.size(15.dp),
                         )
                         Text(
-                            text = nextAlarm.formattedTime,
+                            text = formattedAlarmTime,
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Medium,

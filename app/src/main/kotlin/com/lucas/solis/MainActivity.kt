@@ -11,6 +11,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lucas.solis.core.ui.LocalSolisPalette
@@ -36,6 +38,11 @@ class MainActivity : ComponentActivity() {
             )
             val uiState by launcherViewModel.uiState.collectAsStateWithLifecycle()
             val pendingSettingsAction by openSettingsTrigger.collectAsStateWithLifecycle()
+
+            // Respect 45-min TTL cache while ensuring weather stays fresh when returning Home
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                launcherViewModel.refreshWeather(force = false)
+            }
 
             LaunchedEffect(pendingSettingsAction) {
                 when (pendingSettingsAction) {
