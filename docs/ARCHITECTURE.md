@@ -28,9 +28,9 @@ Este documento descreve a organização modular do **Solis Launcher**, as respon
 * **Responsabilidade:** Conter entidades de domínio e enums sem dependência do Android SDK.
 * **Principais arquivos:**
   * `AppInfo`: representa um app instalável (`packageName`, `activityName`, `label`, `indexLetter`) com normalização Unicode (`Á -> A`, dígitos/símbolos -> `#`).
-  * `StyleModels`: define `LauncherStylePreset` (8 suites Niagara-inspired), `WallpaperStyle` (7 wallpapers `.webp` + sistema transparente), `LauncherFont` (5 fontes), `IconVisualStyle` (7 estilos Anycons: `LAWN_LINE`, `NIAGARA_DOTS`, `SOFT_STICKER`, `PASTEL_TONAL`, `FROSTED_GLASS`, `ORIGINAL`, `HIDDEN`), `ListDensity`, `ListAlignment`, `TextSizeScale` e `IconSizeScale`.
+  * `StyleModels`: define `LauncherStylePreset` (8 suites Niagara-inspired), `WallpaperStyle` (7 wallpapers `.webp` + sistema transparente), `LauncherFont` (5 fontes), `IconVisualStyle` (7 estilos Anycons: `LAWN_LINE`, `NIAGARA_DOTS`, `SOFT_STICKER`, `PASTEL_TONAL`, `FROSTED_GLASS`, `ORIGINAL`, `HIDDEN`), `AlphabetFontSize`, `AlphabetWaveIntensity`, `ListDensity`, `ListAlignment`, `TextSizeScale` e `IconSizeScale`.
   * `HomeWidgetModels`: define `NextAlarmInfo`, `WeatherInfo`, `WeatherConditionType` e `HomeWidgetSnapshot`.
-  * `LauncherPreferences`: estado completo de personalização (incluindo `showWidgets = true`, `alphabetAlwaysVisible = false` e `showSearchIcon = false` por padrão).
+  * `LauncherPreferences`: estado completo de personalização (incluindo customização da barra alfabética: tamanho da letra, intensidade da onda, bolha flutuante e vibração).
 
 ### `:core:data` (Android Library)
 * **Responsabilidade:** Acesso a dados do sistema Android e persistência local.
@@ -57,14 +57,14 @@ Este documento descreve a organização modular do **Solis Launcher**, as respon
 ### `:feature:launcher` (Android Library + Compose + ViewModel)
 * **Responsabilidade:** Experiência Niagara-first da tela inicial e o **Solis Studio**.
 * **Principais arquivos:**
-  * `LauncherUiState` & `LauncherViewModel`: pré-computa fora da UI thread (`flowOn(Dispatchers.Default)`) a lista plana tipada `homeEntries: List<HomeListEntry>` (com `contentType` dedicado para reciclagem máxima na `LazyColumn`) e `buildAlphabetIndex(visibleApps, favoritesCount, showClock)`.
-  * `AlphabetRail`: implementada como um **único nó `Spacer` + `Modifier.drawWithCache`** acelerado por hardware na *thumb zone* confortável (`computeThumbZoneSpan`: ~52% da altura, centralizada em 53%, margens seguras de `80.dp` e suporte destro/canhoto), com loop único `withFrameNanos`, onda gaussiana intensificada (`56.dp` de arco, `1.85x` de escala), abertura vertical das letras vizinhas (`computeWaveVerticalSpreadPx`), anel de foco luminoso na letra ativa, háptica `SEGMENT_FREQUENT_TICK`/`CLOCK_TICK` respeitando o sistema e `AlphabetPreviewBubble` elevada (`74.dp`) deslizando via GPU.
+  * `LauncherUiState` & `LauncherViewModel`: pré-computa fora da UI thread (`flowOn(Dispatchers.Default)`) a lista plana tipada `homeEntries: List<HomeListEntry>` (incluindo `SolisHeader` + `SolisEntry` no fim da lista) e `buildAlphabetIndex(visibleApps, favoritesCount, showClock)` com `★` inicial e `☀` (`SOLIS_SUN`) final; invalida `AppIconCache` automaticamente em eventos de atualização de pacote.
+  * `AlphabetRail`: implementada como um **único nó `Spacer` + `Modifier.drawWithCache`** acelerado por hardware na *thumb zone* assimétrica (`computeThumbZoneSpan`: teto confortável de `92.dp`, margem inferior de `28.dp`, ~62% da altura, centro em 58%, `minSlot = 17.5.dp` sem amontoamento), com `SOLIS_SUN` (`☀`) desenhado nativamente no Canvas, loop único `withFrameNanos`, intensidade de onda e tamanho da fonte configuráveis, abertura vertical das letras vizinhas, anel de foco luminoso, háptica configurável respeitando o sistema e `AlphabetPreviewBubble` opcional.
   * `LauncherScreen`:
-    * **Lista única contínua (`mainListState`) com ancoragem central:** renderiza `state.homeEntries` por `key` e `contentType`; ao selecionar uma letra, ancora a seção no centro vertical (`computeCenteredAnchorOffsetPx` = `-36%` da viewport) com `contentPadding` inferior dinâmico (`44%`) e desaceleração suave no toque (`animateScrollToItem`) + tracking coalescido no arrasto.
-    * **Widgets integrados em `SolisClockHeader`:** exibe Clima e Próximo Alarme em linha discreta abaixo da data com fallback silencioso quando indisponíveis.
+    * **Lista única contínua (`mainListState`) com ancoragem central:** renderiza `state.homeEntries` por `key` e `contentType`; ao selecionar uma letra (ou `☀`), ancora a seção no centro vertical (`computeCenteredAnchorOffsetPx` = `-36%` da viewport) com `contentPadding` inferior dinâmico (`44%`).
+    * **Widgets integrados em `SolisClockHeader`:** relógio reativo via `ACTION_TIME_TICK` (sem *drift* em Doze), formatação sensível ao locale/24h, Clima (atualizado no `ON_RESUME` respeitando cache de 45 min) e Próximo Alarme com fallback silencioso.
     * **Gesto elástico limpo *stretch-and-release*:** atualiza `visualStretchPx` diretamente 1:1 no arrasto e rebate com uma única mola ao soltar, lido exclusivamente em `Modifier.graphicsLayer` (0 recomposições).
-    * `ModalBottomSheet` ao toque longo e o item dedicado **"Solis Launcher"** no fim da lista A–Z.
-  * `SolisSettingsScreen`: **Solis Studio** com `HorizontalPager` aplicando parallax somente em `Modifier.graphicsLayer` (zero recomposições ao deslizar) e miniaturas downsampled de wallpapers.
+    * `ModalBottomSheet` ao toque longo e seção dedicada **`☀ SOLIS`** no fim da lista A–Z.
+  * `SolisSettingsScreen`: **Solis Studio** limpo com 4 abas diretas (**Estilos** com `HorizontalPager` em GPU, **Favoritos** com busca + 1-toque + reordenação `↑`/`↓`, **Visual** e **Ajustes**).
 
 ### `:app` (Android Application)
 * **Responsabilidade:** Integração com o Android OS.

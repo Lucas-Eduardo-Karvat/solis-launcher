@@ -4,29 +4,31 @@ Um launcher Android minimalista, rápido e com visual profissional inspirado no 
 
 ---
 
-## Funcionalidades (v0.7.0 — Ergonomia One-Hand, Onda Intensa & Widgets Integrados)
+## Funcionalidades (v0.8.0 — Barra Alfabética `★ A–Z ☀`, Solis Studio Limpo & Gerenciador de Favoritos)
 
 * **Tela Inicial Limpa Somente com Favoritos (Zero Botões de Busca):**
-  * Ao abrir o launcher, aparecem apenas o **Relógio/Data** e seus **apps Favoritos** (sem botão de busca poluindo a tela).
+  * Ao abrir o launcher, aparecem apenas o **Relógio/Data**, widgets discretos e seus **apps Favoritos**.
   * Segurar no relógio ou na área vazia também abre o **Solis Studio** rapidamente.
-* **Barra Alfabética `★` + `A–Z` na *Thumb Zone* com Onda Intensa e Ancoragem Central:**
-  * Posicionada de forma compacta e ergonômica na **zona confortável do dedão** (~52% da altura, centralizada em 53% com margens seguras para gestos do sistema e espelhamento destro/canhoto).
-  * **Onda gaussiana intensificada** em `Canvas` único (120 FPS, zero recomposições): arco horizontal amplo (`56.dp`), escala `1.85x`, abertura vertical dinâmica das letras vizinhas, anel de foco luminoso na letra ativa, indicador flutuante de alto contraste acompanhando a altura do dedo e **háptica tátil leve** respeitando a configuração do sistema.
-  * **Ancoragem central da lista:** ao selecionar qualquer letra, a seção e seus primeiros apps ancoram próximos ao **centro vertical da tela** (com *padding* inferior dinâmico para letras finais como `V`, `Y`, `Z` também ficarem ao alcance do dedão).
+* **Barra Alfabética `★` + `A–Z` + `☀` Customizável na *Thumb Zone*:**
+  * Mantém o teto superior confortável (`92.dp`) e se estende um pouco mais para baixo (`~62%` da altura, centro em `58%`) com tipografia menor (`10.sp` padrão) e espaçamento arejado (`minSlot = 17.5.dp`) — zero letras amontoadas.
+  * **Símbolo do Sol (`☀`) no final da lista:** atalho direto na ponta inferior do alfabeto para a seção **`☀ SOLIS`**, onde ficam os apps do ecossistema Solis (*Solis Launcher* e futuros apps Solis).
+  * **Personalização completa do alfabeto:** lado (Esquerda/Direita), tamanho da letra (`Pequena / Média / Grande`), intensidade da onda (`Sem onda / Suave / Normal / Intensa`), sempre visível, bolha flutuante e vibração tátil.
+  * **Onda gaussiana em `Canvas` único (120 FPS, zero recomposições)** + **ancoragem central da lista** para que os primeiros apps de qualquer letra caiam ao alcance do dedão.
 * **Widgets Minimalistas Integrados (Clima & Próximo Alarme com Fallback Resiliente):**
-  * Linha discreta abaixo do relógio/data exibindo o **Próximo Alarme do Android** (`AlarmManager`, sem permissões extras e 0% polling) e **Clima atual** (Open-Meteo + localização aproximada em cache de 45 min, sem acordar GPS).
-  * **Fallback silencioso:** se não houver alarme agendado, permissão de localização ou internet, o bloco é omitido silenciosamente sem nunca quebrar a tela. Ativação opcional em 1 toque dentro de *Solis Studio → Layout*.
+  * Relógio sincronizado via `ACTION_TIME_TICK` (zero *drift* após Doze, zero polling), formatação de data e alarme sensíveis ao idioma/24h, e **Clima atual** (Open-Meteo + cache 45 min atualizado no `ON_RESUME`, sem acordar GPS) com fallback silencioso.
 * **Pesquisa Elástica Limpa "Esticar e Soltar" (Área Centro-Esquerda):**
-  * Puxe para baixo sobre o relógio e os apps favoritos (excluindo a faixa alfabética lateral) para sentir apenas a animação elástica pura (*rubber-band*) esticando os próprios apps para baixo — **sem nenhum botão ou cápsula flutuante no topo**.
-  * Ao atingir o limite esticado há uma vibração tátil discreta, e a busca + teclado abrem **somente ao soltar o dedo no limite**; soltando antes ou voltando para cima, os apps retornam com mola elástica sem abrir a busca.
+  * Puxe para baixo sobre o relógio e os apps favoritos para sentir apenas a animação elástica pura (*rubber-band*) — a busca + teclado abrem somente ao soltar no limite.
 * **7 Wallpapers Exclusivos em Alta Resolução (`1080×2400` `.webp`) + Modo Transparente:**
   * Imagens otimizadas em `drawable-nodpi/` (~30–200 KB cada) com *scrim* calibrado para leitura perfeita em qualquer tema.
 * **Motor de Ícones Niagara Anycons + Pacote Open-Source `Lawnicons` Embutido (Apache 2.0):**
   * **106 ícones vetoriais oficiais do `Lawnicons`** mapeando 120+ pacotes populares + fallbacks inteligentes por categoria.
-  * **7 Estilos de Ícones:** **Linear Minimal** (traço puro sem borda), **Minimal Dots**, **Sticker Suave**, **Cápsula Pastel**, **Vidro Fosco**, **Nativos** e **Apenas Texto**.
-* **Solis Studio — App de Personalização com Carrossel de Slides (`HorizontalPager`):**
-  * Acesse pelo item **"Solis Launcher"** no fim da lista A–Z, na busca (*"Solis"*) ou segurando na tela inicial.
-  * **8 Estilos Completos em Slides Interativos:** **Solar Horizon**, **Nordic Pine**, **Obsidian Dots**, **Alabaster Line**, **Prism Glass**, **Wanderlust**, **Atelier Noir** e **Niagara Classic**.
+  * **7 Estilos de Ícones:** **Linear Minimal**, **Minimal Dots**, **Sticker Suave**, **Cápsula Pastel**, **Vidro Fosco**, **Nativos** e **Apenas Texto**.
+* **Solis Studio Repaginado (4 Abas Limpas e Intuitivas):**
+  * Acesse deslizando até o **`☀`** no fim do alfabeto, na busca (*"Solis"*) ou segurando na tela inicial.
+  * **Estilos:** carrossel limpo em slides (`HorizontalPager`) com prévia real de telefone para os **8 Estilos** (*Solar Horizon*, *Nordic Pine*, *Obsidian Dots*, *Alabaster Line*, *Prism Glass*, *Wanderlust*, *Atelier Noir* e *Niagara Classic*).
+  * **Favoritos:** gerenciador instantâneo em **1 toque** — busca rápida, fixar/remover favoritos, reordenar ordem (`↑`/`↓`) e gerenciar apps ocultos.
+  * **Visual:** wallpaper, estilo de ícones, fonte e tamanhos sem poluição visual.
+  * **Ajustes:** toda a personalização da Barra Alfabética, Tela Inicial/Widgets e ações do sistema agrupadas de forma direta.
 * **Arquitetura Ultra-Leve & Build Release R8 (`~2,5 MB`):**
   * `AlphabetRail` redesenhada em um **único `Canvas` acelerado por hardware** (`drawWithCache` + loop único `withFrameNanos`, zero recomposições durante o arrasto da onda).
   * Carregamento instantâneo de apps (sem carregar 200 ícones na abertura), cache `LruCache` assíncrono em `Dispatchers.IO` para ícones (`96×96`) e wallpapers (`RGB_565` + miniaturas 1/4 de resolução `324 KB` no Solis Studio).
@@ -89,8 +91,8 @@ Toda vez que uma nova tag `v*` é publicada neste repositório, o **GitHub Actio
 * **Download direto:** baixe o arquivo `SolisLauncher-v*.apk` mais recente na aba **Releases** deste repositório pelo navegador do celular.
 
 ### 5. Definir como Launcher padrão
-1. Deslize na borda lateral para abrir a lista, role até o final e toque em **Solis Launcher** (ou segure na tela inicial).
-2. Vá até a aba **Apps** > **Definir como Launcher Padrão** > escolha **Solis Launcher**.
+1. Deslize na borda lateral até o ícone **`☀`** (no fim do alfabeto) e toque em **Solis Launcher** (ou segure na tela inicial).
+2. Vá até a aba **Ajustes** > **Definir como Launcher Padrão** > escolha **Solis Launcher**.
 
 ---
 
