@@ -24,4 +24,9 @@ data class LauncherPreferences(
     val listAlignment: ListAlignment = ListAlignment.START,
     val textSizeScale: TextSizeScale = TextSizeScale.MEDIUM,
     val iconSizeScale: IconSizeScale = IconSizeScale.MEDIUM,
+    val weatherUseFixedLocation: Boolean = true,
+    val weatherCityName: String = "",
+    val weatherLatitude: Double? = null,
+    val weatherLongitude: Double? = null,
+    val appLaunchCounts: Map<String, Int> = emptyMap(),
 )

@@ -22,12 +22,26 @@ data class NextAlarmInfo(
 )
 
 /**
+ * Geocoded city entry returned by the official Open-Meteo Geocoding API.
+ */
+data class GeocodedCity(
+    val name: String,
+    val adminRegion: String = "",
+    val latitude: Double,
+    val longitude: Double,
+) {
+    val displayLabel: String
+        get() = if (adminRegion.isBlank()) name else "$name, $adminRegion"
+}
+
+/**
  * Lightweight cached weather snapshot.
  */
 data class WeatherInfo(
     val temperatureCelsius: Int,
     val conditionLabel: String,
     val conditionType: WeatherConditionType,
+    val cityName: String? = null,
 )
 
 /**

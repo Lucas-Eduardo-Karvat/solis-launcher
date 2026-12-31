@@ -4,6 +4,7 @@ import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.GeocodedCity
 import com.lucas.solis.core.model.IconSizeScale
 import com.lucas.solis.core.model.IconVisualStyle
 import com.lucas.solis.core.model.LauncherFont
@@ -38,8 +39,22 @@ class AppRepository(
 
     fun hasWeatherLocationPermission(): Boolean = weatherDataSource.hasLocationPermission()
 
-    suspend fun fetchCurrentWeather(forceRefresh: Boolean = false): WeatherInfo? =
-        weatherDataSource.fetchCurrentWeather(forceRefresh = forceRefresh)
+    suspend fun searchWeatherCities(query: String): List<GeocodedCity> =
+        weatherDataSource.searchCities(query)
+
+    suspend fun fetchCurrentWeather(
+        forceRefresh: Boolean = false,
+        useFixedLocation: Boolean = true,
+        fixedCityName: String? = null,
+        fixedLatitude: Double? = null,
+        fixedLongitude: Double? = null,
+    ): WeatherInfo? = weatherDataSource.fetchCurrentWeather(
+        forceRefresh = forceRefresh,
+        useFixedLocation = useFixedLocation,
+        fixedCityName = fixedCityName,
+        fixedLatitude = fixedLatitude,
+        fixedLongitude = fixedLongitude,
+    )
 
     fun installedApps(onPackageChanged: (String) -> Unit = {}): Flow<List<AppInfo>> = packageChangeMonitor
         .packageChanges()
@@ -104,6 +119,17 @@ class AppRepository(
     suspend fun setTextSizeScale(scale: TextSizeScale) = preferencesDataSource.setTextSizeScale(scale)
 
     suspend fun setIconSizeScale(scale: IconSizeScale) = preferencesDataSource.setIconSizeScale(scale)
+
+    suspend fun setWeatherUseFixedLocation(useFixed: Boolean) =
+        preferencesDataSource.setWeatherUseFixedLocation(useFixed)
+
+    suspend fun setWeatherFixedCity(city: GeocodedCity) =
+        preferencesDataSource.setWeatherFixedCity(city)
+
+    suspend fun clearWeatherFixedCity() = preferencesDataSource.clearWeatherFixedCity()
+
+    suspend fun incrementAppLaunchCount(packageName: String) =
+        preferencesDataSource.incrementAppLaunchCount(packageName)
 
     suspend fun resetCustomizationToDefaults() = preferencesDataSource.resetCustomizationToDefaults()
 }

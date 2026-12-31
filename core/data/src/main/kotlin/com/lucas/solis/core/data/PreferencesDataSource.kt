@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -11,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AlphabetWaveIntensity
+import com.lucas.solis.core.model.GeocodedCity
 import com.lucas.solis.core.model.IconSizeScale
 import com.lucas.solis.core.model.IconVisualStyle
 import com.lucas.solis.core.model.LauncherFont
@@ -51,6 +53,11 @@ class PreferencesDataSource(private val context: Context) {
         val LIST_ALIGNMENT = stringPreferencesKey("list_alignment")
         val TEXT_SIZE_SCALE = stringPreferencesKey("text_size_scale")
         val ICON_SIZE_SCALE = stringPreferencesKey("icon_size_scale")
+        val WEATHER_USE_FIXED_LOCATION = booleanPreferencesKey("weather_use_fixed_location")
+        val WEATHER_CITY_NAME = stringPreferencesKey("weather_city_name")
+        val WEATHER_LATITUDE = doublePreferencesKey("weather_latitude")
+        val WEATHER_LONGITUDE = doublePreferencesKey("weather_longitude")
+        val APP_LAUNCH_COUNTS = stringPreferencesKey("app_launch_counts")
 
         // Legacy v0.1 key kept for seamless migration
         val LEGACY_SHOW_APP_ICONS = booleanPreferencesKey("show_app_icons")
@@ -89,6 +96,11 @@ class PreferencesDataSource(private val context: Context) {
         val listAlignment = parseEnum(prefs[Keys.LIST_ALIGNMENT], ListAlignment.START)
         val textSizeScale = parseEnum(prefs[Keys.TEXT_SIZE_SCALE], TextSizeScale.MEDIUM)
         val iconSizeScale = parseEnum(prefs[Keys.ICON_SIZE_SCALE], IconSizeScale.MEDIUM)
+        val weatherUseFixedLocation = prefs[Keys.WEATHER_USE_FIXED_LOCATION] ?: true
+        val weatherCityName = prefs[Keys.WEATHER_CITY_NAME].orEmpty()
+        val weatherLatitude = prefs[Keys.WEATHER_LATITUDE]
+        val weatherLongitude = prefs[Keys.WEATHER_LONGITUDE]
+        val appLaunchCounts = parseLaunchCounts(prefs[Keys.APP_LAUNCH_COUNTS])
 
         LauncherPreferences(
             favoritePackages = favorites,
@@ -111,6 +123,11 @@ class PreferencesDataSource(private val context: Context) {
             listAlignment = listAlignment,
             textSizeScale = textSizeScale,
             iconSizeScale = iconSizeScale,
+            weatherUseFixedLocation = weatherUseFixedLocation,
+            weatherCityName = weatherCityName,
+            weatherLatitude = weatherLatitude,
+            weatherLongitude = weatherLongitude,
+            appLaunchCounts = appLaunchCounts,
         )
     }
 
@@ -272,6 +289,46 @@ class PreferencesDataSource(private val context: Context) {
         }
     }
 
+    suspend fun setWeatherUseFixedLocation(useFixed: Boolean) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.WEATHER_USE_FIXED_LOCATION] = useFixed
+        }
+    }
+
+    suspend fun setWeatherFixedCity(city: GeocodedCity) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.WEATHER_USE_FIXED_LOCATION] = true
+            prefs[Keys.WEATHER_CITY_NAME] = city.name
+            prefs[Keys.WEATHER_LATITUDE] = city.latitude
+            prefs[Keys.WEATHER_LONGITUDE] = city.longitude
+        }
+    }
+
+    suspend fun clearWeatherFixedCity() {
+        context.solisDataStore.edit { prefs ->
+            prefs.remove(Keys.WEATHER_CITY_NAME)
+            prefs.remove(Keys.WEATHER_LATITUDE)
+            prefs.remove(Keys.WEATHER_LONGITUDE)
+        }
+    }
+
+    suspend fun incrementAppLaunchCount(packageName: String) {
+        if (packageName.isBlank()) return
+        context.solisDataStore.edit { prefs ->
+            val counts = parseLaunchCounts(prefs[Keys.APP_LAUNCH_COUNTS]).toMutableMap()
+            counts[packageName] = (counts[packageName] ?: 0) + 1
+            val trimmed = if (counts.size > MAX_TRACKED_LAUNCH_PACKAGES) {
+                counts.entries
+                    .sortedByDescending { it.value }
+                    .take(MAX_TRACKED_LAUNCH_PACKAGES)
+                    .associate { it.key to it.value }
+            } else {
+                counts
+            }
+            prefs[Keys.APP_LAUNCH_COUNTS] = trimmed.entries.joinToString("\n") { "${it.key}=${it.value}" }
+        }
+    }
+
     suspend fun resetCustomizationToDefaults() {
         context.solisDataStore.edit { prefs ->
             prefs.remove(Keys.STYLE_PRESET)
@@ -293,7 +350,30 @@ class PreferencesDataSource(private val context: Context) {
             prefs.remove(Keys.LIST_ALIGNMENT)
             prefs.remove(Keys.TEXT_SIZE_SCALE)
             prefs.remove(Keys.ICON_SIZE_SCALE)
+            prefs.remove(Keys.WEATHER_USE_FIXED_LOCATION)
+            prefs.remove(Keys.WEATHER_CITY_NAME)
+            prefs.remove(Keys.WEATHER_LATITUDE)
+            prefs.remove(Keys.WEATHER_LONGITUDE)
         }
+    }
+
+    private fun parseLaunchCounts(raw: String?): Map<String, Int> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val result = LinkedHashMap<String, Int>()
+        for (line in raw.split("\n")) {
+            val sep = line.lastIndexOf('=')
+            if (sep <= 0 || sep >= line.lastIndex) continue
+            val pkg = line.substring(0, sep).trim()
+            val count = line.substring(sep + 1).trim().toIntOrNull() ?: continue
+            if (pkg.isNotEmpty() && count > 0) {
+                result[pkg] = count
+            }
+        }
+        return result
+    }
+
+    companion object {
+        private const val MAX_TRACKED_LAUNCH_PACKAGES = 300
     }
 
     private fun parseIconStyle(
