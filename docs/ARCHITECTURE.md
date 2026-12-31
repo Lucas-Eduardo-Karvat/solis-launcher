@@ -28,7 +28,7 @@ Este documento descreve a organização modular do **Solis Launcher**, as respon
 * **Responsabilidade:** Conter entidades de domínio e enums sem dependência do Android SDK.
 * **Principais arquivos:**
   * `AppInfo`: representa um app instalável (`packageName`, `activityName`, `label`, `indexLetter`) com normalização Unicode (`Á -> A`, dígitos/símbolos -> `#`).
-  * `StyleModels`: define `LauncherStylePreset` (8 suites Niagara-inspired), `WallpaperStyle` (7 wallpapers `.webp` + sistema transparente), `LauncherFont` (5 fontes), `IconVisualStyle` (7 estilos Anycons: `LAWN_LINE`, `NIAGARA_DOTS`, `SOFT_STICKER`, `PASTEL_TONAL`, `FROSTED_GLASS`, `ORIGINAL`, `HIDDEN`), `AlphabetFontSize`, `AlphabetWaveIntensity`, `ListDensity`, `ListAlignment`, `TextSizeScale` e `IconSizeScale`.
+  * `StyleModels`: define `LauncherStylePreset` (12 suites autorais do Solis), `WallpaperStyle` (12 wallpapers `.webp` + foto da galeria + sistema transparente), `LauncherFont` (5 fontes), `IconVisualStyle` (8 estilos: `LAWN_LINE`, `SOLIS_DOTS`, `SOLIS_GOLD`, `SOFT_STICKER`, `PASTEL_TONAL`, `FROSTED_GLASS`, `ORIGINAL`, `HIDDEN`), `AlphabetFontSize`, `AlphabetWaveIntensity`, `ListDensity`, `ListAlignment`, `TextSizeScale` e `IconSizeScale`.
   * `HomeWidgetModels`: define `GeocodedCity`, `NextAlarmInfo`, `WeatherInfo`, `WeatherConditionType` e `HomeWidgetSnapshot`.
   * `LauncherPreferences`: estado completo de personalização (incluindo customização da barra alfabética, localização fixa do clima e contador leve local de frequência de abertura `appLaunchCounts`).
 
@@ -45,17 +45,17 @@ Este documento descreve a organização modular do **Solis Launcher**, as respon
 ### `:core:ui` (Android Library + Jetpack Compose)
 * **Responsabilidade:** Motor visual de nível estúdio (wallpapers em alta resolução `.webp`, catálogo vetorial `Lawnicons`, fontes embarcadas e paletas adaptativas).
 * **Principais arquivos:**
-  * `res/drawable-nodpi/wp_*.webp`: 7 wallpapers exclusivos em `1080x2400` WebP (colocados em `drawable-nodpi` para evitar upscaling de densidade e manter baixo consumo de RAM).
+  * `res/drawable-nodpi/wp_*.webp`: 12 wallpapers curados em `1080x2400` WebP (incluindo NASA/JWST, Campos Verdes, Oceano Sereno e Arquitetura Minimalista) + suporte a foto da galeria salva em `filesDir/custom_wallpaper.webp`.
   * `res/drawable/ic_lawn_*.xml`: 106 ícones vetoriais convertidos do projeto open-source **Lawnicons** (Apache 2.0) + `ic_lawn_generic_app.xml`.
-  * `LawniconsCatalog`: mapeia 120+ pacotes populares com cache `ConcurrentHashMap` (`O(1)` no scroll) e fallback universal por categoria (`camera`, `clock`, `calendar`, `chat`, `bank`, `maps`, `music`, `video`, `files`, `settings`, etc.).
+  * `LawniconsCatalog`: mapeia 150+ pacotes populares com cache `ConcurrentHashMap` (`O(1)` no scroll) e fallback universal por categoria (`camera`, `clock`, `calendar`, `chat`, `bank`, `maps`, `music`, `video`, `files`, `settings`, etc.).
   * `AppIconCache`: cache global limitado em `LruCache` (`8 MB`, bitmaps `96×96`) + `ConcurrentHashMap` de acentos vibrantes, carregando e rasterizando ícones exclusivamente em `Dispatchers.IO` (zero `PackageManager` IPC ou `toBitmap()` na UI thread).
   * `res/font/*.ttf`: 5 famílias reais embarcadas (*Plus Jakarta Sans*, *Quicksand*, *Space Mono*, *Fredoka*, *Playfair Display*).
   * `SolisTheme`: `SolisStylePalette` + `LocalSolisPalette` com `ColorScheme` e `Typography` totalmente memoizados via `remember`.
-  * `SolisWallpapers`: decodifica os `.webp` fora da UI thread em `RGB_565` (50% menos RAM em tela cheia) e `inSampleSize = 4` (`270×600`, ~324 KB) para miniaturas do Solis Studio, com `scrimBrush` memoizado.
-  * `AppIconImage`: `StyledAppIcon` implementa os 7 estilos Niagara Anycons com desenho vetorial único em `LAWN_LINE` e consumo assíncrono do `AppIconCache`.
+  * `SolisWallpapers`: decodifica os `.webp` fora da UI thread em `RGB_565` (50% menos RAM em tela cheia) e `inSampleSize = 4` (`270×600`, ~324 KB) para miniaturas do Solis Studio, com `importCustomWallpaperFromUri()` para fotos da galeria.
+  * `AppIconImage`: `StyledAppIcon` implementa os 8 estilos visuais do Solis com desenho vetorial único em `LAWN_LINE` e consumo assíncrono do `AppIconCache`.
 
 ### `:feature:launcher` (Android Library + Compose + ViewModel)
-* **Responsabilidade:** Experiência Niagara-first da tela inicial e o **Solis Studio**.
+* **Responsabilidade:** Experiência minimalista one-hand da tela inicial e o **Solis Studio**.
 * **Principais arquivos:**
   * `LauncherUiState` & `LauncherViewModel`: pré-computa fora da UI thread (`flowOn(Dispatchers.Default)`) a lista plana tipada `homeEntries: List<HomeListEntry>` (incluindo `SolisHeader` + `SolisEntry` no fim da lista), `buildAlphabetIndex` com `★` inicial e `☀` (`SOLIS_SUN`) final, ranking de busca sem acento ponderado por frequência de uso (`rankSearchResults`) e avaliação aritmética segura (`CalculatorEvaluator`); invalida `AppIconCache` automaticamente em eventos de atualização de pacote.
   * `AlphabetRail`: implementada como um **único nó `Spacer` (`40.dp` de faixa de toque precisa + filtro vertical na *thumb zone*) + `Modifier.drawWithCache`** acelerado por hardware (`computeThumbZoneSpan`: teto confortável de `92.dp`, margem inferior de `28.dp`, ~62% da altura, centro em 58%, `minSlot = 17.5.dp`), com `SOLIS_SUN` (`☀`) desenhado nativamente no Canvas, loop único `withFrameNanos`, intensidade de onda e tamanho da fonte configuráveis, abertura vertical das letras vizinhas, anel de foco luminoso, háptica configurável respeitando o sistema e `AlphabetPreviewBubble` opcional.

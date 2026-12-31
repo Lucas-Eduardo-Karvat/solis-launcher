@@ -1,10 +1,10 @@
 # Solis Launcher
 
-Um launcher Android minimalista, rápido e com visual profissional inspirado no **Niagara Launcher** — construído em **Kotlin + Jetpack Compose** com arquitetura multimódulo preparada para crescer no futuro (como módulos integrados de **Tarefas** e **Alarme**).
+Um launcher Android minimalista, rápido e com visual autoral pensado para uso confortável com uma mão — construído em **Kotlin + Jetpack Compose** com arquitetura multimódulo preparada para crescer com futuros módulos do ecossistema Solis (como **Tarefas** e **Alarme**).
 
 ---
 
-## Funcionalidades (v0.9.0 — Fluidez, Busca Universal & Clima com Cidade Fixa)
+## Funcionalidades (v0.10.0 — Identidade 100% Solis, Wallpapers Curados, Galeria & Ícones)
 
 * **Tela Inicial Limpa Somente com Favoritos + Retorno Suave ao Topo Real:**
   * Ao abrir o launcher ou apertar **Voltar / Home**, retorna suavemente para `(0, 0)` mantendo o **Relógio/Data**, widgets discretos e seus **apps Favoritos** na ordem real, com transições rápidas (`~180 ms`, sem corte seco).
@@ -23,14 +23,14 @@ Um launcher Android minimalista, rápido e com visual profissional inspirado no 
   * **Ranking inteligente por frequência:** os apps mais abertos sobem para o topo (com busca sem acento) e **Enter** abre direto o 1º resultado.
   * **Calculadora instantânea integrada:** digite expressões como `180 * 1.15`, `12,5 * 2` ou `200 * 15%` para ver o resultado no topo e copiar em 1 toque.
   * **Atalhos rápidos:** buscar no **Google** ou procurar na **Play Store** direto da lista de busca.
-* **7 Wallpapers Exclusivos em Alta Resolução (`1080×2400` `.webp`) + Modo Transparente:**
-  * Imagens otimizadas em `drawable-nodpi/` (~30–200 KB cada) com *scrim* calibrado para leitura perfeita em qualquer tema.
-* **Motor de Ícones Niagara Anycons + Pacote Open-Source `Lawnicons` Embutido (Apache 2.0):**
-  * **106 ícones vetoriais oficiais do `Lawnicons`** mapeando 120+ pacotes populares + fallbacks inteligentes por categoria.
-  * **7 Estilos de Ícones:** **Linear Minimal**, **Minimal Dots**, **Sticker Suave**, **Cápsula Pastel**, **Vidro Fosco**, **Nativos** e **Apenas Texto**.
+* **12 Wallpapers em Alta Resolução (`1080×2400` `.webp`) + Foto da Galeria + Modo Transparente:**
+  * Inclui fotografia curada gratuita (domínio público / licença aberta): **Telescópio James Webb / NASA** (*Nebulosa Carina* e *Pilares Cósmicos*), **Campos Verdes**, **Oceano Sereno** e **Arquitetura Minimalista**, além de importação direta de qualquer **foto da galeria** salva em `.webp` interno.
+* **Motor de Ícones Solis + Pacote Open-Source `Lawnicons` Embutido (Apache 2.0):**
+  * **106 ícones vetoriais oficiais do `Lawnicons`** mapeando 150+ pacotes populares + fallbacks inteligentes por categoria.
+  * **8 Estilos de Ícones:** **Linear Minimal**, **Solis Dots**, **Âmbar Solis**, **Sticker Suave**, **Cápsula Pastel**, **Vidro Fosco**, **Nativos** e **Apenas Texto**.
 * **Solis Studio Repaginado (4 Abas Limpas e Intuitivas):**
   * Acesse deslizando até o **`☀`** no fim do alfabeto, na busca (*"Solis"*) ou segurando na tela inicial.
-  * **Estilos:** carrossel limpo em slides (`HorizontalPager`) com prévia real de telefone para os **8 Estilos** (*Solar Horizon*, *Nordic Pine*, *Obsidian Dots*, *Alabaster Line*, *Prism Glass*, *Wanderlust*, *Atelier Noir* e *Niagara Classic*).
+  * **Estilos:** carrossel limpo em slides (`HorizontalPager`) com prévia real de telefone para os **12 Estilos autorais do Solis** (*Solar Horizon*, *Nordic Pine*, *Webb Cosmos*, *Campos Serenos*, *Maré Serena*, *Brutalismo Suave*, *Obsidian Dots*, *Alabaster Line*, *Prism Glass*, *Wanderlust*, *Atelier Noir* e *Solis Pure*).
   * **Favoritos:** gerenciador instantâneo em **1 toque** — busca rápida, fixar/remover favoritos, reordenar ordem (`↑`/`↓`) e gerenciar apps ocultos.
   * **Visual:** wallpaper, estilo de ícones, fonte e tamanhos sem poluição visual.
   * **Ajustes:** toda a personalização da Barra Alfabética, Tela Inicial/Widgets e ações do sistema agrupadas de forma direta.
