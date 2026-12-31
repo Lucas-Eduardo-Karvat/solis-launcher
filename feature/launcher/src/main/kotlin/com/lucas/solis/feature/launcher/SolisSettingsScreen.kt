@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,6 +74,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +84,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -97,6 +102,7 @@ import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.GeocodedCity
 import com.lucas.solis.core.model.HomeWidgetSnapshot
 import com.lucas.solis.core.model.IconSizeScale
 import com.lucas.solis.core.model.IconVisualStyle
@@ -112,6 +118,7 @@ import com.lucas.solis.core.ui.StyledAppIcon
 import com.lucas.solis.core.ui.WallpaperMiniPreview
 import com.lucas.solis.core.ui.resolveSolisPalette
 import com.lucas.solis.core.ui.toFontFamily
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 import com.lucas.solis.core.ui.R as CoreUiR
@@ -165,6 +172,9 @@ fun SolisSettingsScreen(
     onAlphabetHapticsChange: (Boolean) -> Unit,
     onShowClockChange: (Boolean) -> Unit,
     onShowWidgetsChange: (Boolean) -> Unit,
+    onWeatherUseFixedLocationChange: (Boolean) -> Unit,
+    onSearchWeatherCities: suspend (String) -> List<GeocodedCity>,
+    onSelectWeatherCity: (GeocodedCity) -> Unit,
     onRefreshWeather: () -> Unit,
     onUse24HourChange: (Boolean) -> Unit,
     onShowSearchIconChange: (Boolean) -> Unit,
@@ -260,6 +270,9 @@ fun SolisSettingsScreen(
                     onAlphabetHapticsChange = onAlphabetHapticsChange,
                     onShowClockChange = onShowClockChange,
                     onShowWidgetsChange = onShowWidgetsChange,
+                    onWeatherUseFixedLocationChange = onWeatherUseFixedLocationChange,
+                    onSearchWeatherCities = onSearchWeatherCities,
+                    onSelectWeatherCity = onSelectWeatherCity,
                     onRefreshWeather = onRefreshWeather,
                     onUse24HourChange = onUse24HourChange,
                     onShowSearchIconChange = onShowSearchIconChange,
@@ -1231,6 +1244,9 @@ private fun SettingsStudioTab(
     onAlphabetHapticsChange: (Boolean) -> Unit,
     onShowClockChange: (Boolean) -> Unit,
     onShowWidgetsChange: (Boolean) -> Unit,
+    onWeatherUseFixedLocationChange: (Boolean) -> Unit,
+    onSearchWeatherCities: suspend (String) -> List<GeocodedCity>,
+    onSelectWeatherCity: (GeocodedCity) -> Unit,
     onRefreshWeather: () -> Unit,
     onUse24HourChange: (Boolean) -> Unit,
     onShowSearchIconChange: (Boolean) -> Unit,
@@ -1240,6 +1256,7 @@ private fun SettingsStudioTab(
 ) {
     val context = LocalContext.current
     val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
+    var showCityPicker by remember { mutableStateOf(false) }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -1324,40 +1341,106 @@ private fun SettingsStudioTab(
                         GroupDivider()
                         CleanSwitchRow(
                             title = "Clima e próximo alarme",
-                            subtitle = if (widgets.hasLocationPermission) {
-                                "Ativo (oculta se indisponível)"
-                            } else {
-                                "Alarme ativo • clima opcional"
+                            subtitle = when {
+                                preferences.weatherUseFixedLocation && preferences.weatherCityName.isNotBlank() ->
+                                    "Cidade fixa: ${preferences.weatherCityName} (0% GPS)"
+                                preferences.weatherUseFixedLocation ->
+                                    "Defina sua cidade fixa abaixo (0% GPS)"
+                                widgets.hasLocationPermission ->
+                                    "Localização automática ativa"
+                                else ->
+                                    "Alarme ativo • clima opcional"
                             },
                             checked = preferences.showWidgets,
                             onCheckedChange = onShowWidgetsChange,
                         )
-                        if (preferences.showWidgets && !widgets.hasLocationPermission) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        locationPermissionLauncher.launch(
-                                            Manifest.permission.ACCESS_COARSE_LOCATION,
-                                        )
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                        if (preferences.showWidgets) {
+                            GroupDivider()
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Text(
-                                    text = "Ativar permissão de clima (sem GPS)",
-                                    fontFamily = studioFont,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = StudioColors.Accent,
-                                    modifier = Modifier.weight(1f),
+                                LabeledSegmentedControl(
+                                    label = "Localização do clima",
+                                    options = listOf(true, false),
+                                    selected = preferences.weatherUseFixedLocation,
+                                    labelOf = { if (it) "Cidade fixa (0% GPS)" else "Automática" },
+                                    onSelect = onWeatherUseFixedLocationChange,
                                 )
-                                Icon(
-                                    imageVector = Icons.Rounded.ChevronRight,
-                                    contentDescription = null,
-                                    tint = StudioColors.Accent,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                            }
+                            if (preferences.weatherUseFixedLocation) {
+                                val cityDisplay = if (preferences.weatherCityName.isNotBlank()) {
+                                    val tempSuffix = widgets.weather?.let { " · ${it.temperatureCelsius}°" }.orEmpty()
+                                    "${preferences.weatherCityName}$tempSuffix"
+                                } else {
+                                    "Escolher cidade..."
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { showCityPicker = true }
+                                        .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LocationOn,
+                                        contentDescription = null,
+                                        tint = StudioColors.Accent,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Cidade",
+                                        fontFamily = studioFont,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = StudioColors.TextPrimary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = cityDisplay,
+                                        fontFamily = studioFont,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = StudioColors.Accent,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = StudioColors.Accent,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            } else if (!widgets.hasLocationPermission) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            locationPermissionLauncher.launch(
+                                                Manifest.permission.ACCESS_COARSE_LOCATION,
+                                            )
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Permitir localização aproximada (sem GPS)",
+                                        fontFamily = studioFont,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = StudioColors.Accent,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = StudioColors.Accent,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -1423,6 +1506,215 @@ private fun SettingsStudioTab(
             Spacer(modifier = Modifier.height(12.dp))
         }
     }
+
+    if (showCityPicker) {
+        WeatherCityPickerDialog(
+            initialCityName = preferences.weatherCityName,
+            onSearchCities = onSearchWeatherCities,
+            onSelectCity = { city ->
+                onSelectWeatherCity(city)
+                showCityPicker = false
+            },
+            onDismiss = { showCityPicker = false },
+        )
+    }
+}
+
+@Composable
+private fun WeatherCityPickerDialog(
+    initialCityName: String,
+    onSearchCities: suspend (String) -> List<GeocodedCity>,
+    onSelectCity: (GeocodedCity) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
+    val focusRequester = remember { FocusRequester() }
+    var query by remember { mutableStateOf(initialCityName) }
+    var results by remember { mutableStateOf<List<GeocodedCity>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(false) }
+    var hasSearched by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        delay(80)
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    LaunchedEffect(query) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            results = emptyList()
+            isLoading = false
+            hasSearched = false
+            return@LaunchedEffect
+        }
+        isLoading = true
+        delay(320)
+        results = onSearchCities(trimmed)
+        isLoading = false
+        hasSearched = true
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = StudioColors.Surface,
+        titleContentColor = StudioColors.TextPrimary,
+        textContentColor = StudioColors.TextSecondary,
+        title = {
+            Text(
+                text = "Cidade fixa para o clima",
+                fontFamily = studioFont,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Busca oficial via Open-Meteo — zero uso de GPS ou permissão de localização.",
+                    fontFamily = studioFont,
+                    fontSize = 12.5.sp,
+                    color = StudioColors.TextSecondary,
+                )
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = {
+                        Text(
+                            text = "Digite sua cidade (ex: Curitiba)...",
+                            fontFamily = studioFont,
+                            fontSize = 13.5.sp,
+                            color = StudioColors.TextSecondary,
+                        )
+                    },
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = StudioColors.Accent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Limpar",
+                                    tint = StudioColors.TextSecondary,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = StudioColors.Bg,
+                        unfocusedContainerColor = StudioColors.Bg,
+                        focusedBorderColor = StudioColors.Accent,
+                        unfocusedBorderColor = StudioColors.Border,
+                        focusedTextColor = StudioColors.TextPrimary,
+                        unfocusedTextColor = StudioColors.TextPrimary,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester),
+                )
+
+                when {
+                    isLoading -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(
+                                color = StudioColors.Accent,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Buscando cidades...",
+                                fontFamily = studioFont,
+                                fontSize = 13.sp,
+                                color = StudioColors.TextSecondary,
+                            )
+                        }
+                    }
+                    results.isNotEmpty() -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(StudioColors.Bg)
+                                .border(0.75.dp, StudioColors.Border, RoundedCornerShape(12.dp)),
+                        ) {
+                            results.forEachIndexed { idx, city ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onSelectCity(city) }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LocationOn,
+                                        contentDescription = null,
+                                        tint = StudioColors.Accent,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = city.name,
+                                            fontFamily = studioFont,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = StudioColors.TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (city.adminRegion.isNotBlank()) {
+                                            Text(
+                                                text = city.adminRegion,
+                                                fontFamily = studioFont,
+                                                fontSize = 12.sp,
+                                                color = StudioColors.TextSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (idx < results.lastIndex) {
+                                    GroupDivider()
+                                }
+                            }
+                        }
+                    }
+                    hasSearched -> {
+                        Text(
+                            text = "Nenhuma cidade encontrada. Verifique o nome ou sua conexão.",
+                            fontFamily = studioFont,
+                            fontSize = 12.5.sp,
+                            color = StudioColors.TextSecondary,
+                            modifier = Modifier.padding(vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Fechar", color = StudioColors.TextSecondary)
+            }
+        },
+    )
 }
 
 // =================================================================================================

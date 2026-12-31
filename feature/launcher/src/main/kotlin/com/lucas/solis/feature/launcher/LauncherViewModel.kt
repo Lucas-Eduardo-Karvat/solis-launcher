@@ -8,6 +8,7 @@ import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.GeocodedCity
 import com.lucas.solis.core.model.HomeWidgetSnapshot
 import com.lucas.solis.core.model.IconSizeScale
 import com.lucas.solis.core.model.IconVisualStyle
@@ -25,10 +26,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.text.Normalizer
+import java.util.Locale
 
 /**
  * Coordinates installed apps, favorites-first home mode, ★ + A-Z rail browsing,
@@ -41,13 +48,48 @@ class LauncherViewModel(
     private val searchQuery = MutableStateFlow("")
     private val isSearching = MutableStateFlow(false)
     private val isBrowsingAllApps = MutableStateFlow(false)
+    private val homeResetTick = MutableStateFlow(0)
     private val selectedAppForMenu = MutableStateFlow<AppInfo?>(null)
     private val isSettingsOpen = MutableStateFlow(false)
     private val weatherState = MutableStateFlow<WeatherInfo?>(null)
     private val locationPermissionState = MutableStateFlow(repository.hasWeatherLocationPermission())
 
+    private data class WeatherConfigKey(
+        val showWidgets: Boolean,
+        val useFixed: Boolean,
+        val cityName: String,
+        val lat: Double?,
+        val lon: Double?,
+    )
+
     init {
-        refreshWeather(force = false)
+        viewModelScope.launch {
+            repository.preferences
+                .map { prefs ->
+                    WeatherConfigKey(
+                        showWidgets = prefs.showWidgets,
+                        useFixed = prefs.weatherUseFixedLocation,
+                        cityName = prefs.weatherCityName,
+                        lat = prefs.weatherLatitude,
+                        lon = prefs.weatherLongitude,
+                    )
+                }
+                .distinctUntilChanged()
+                .collectLatest { cfg ->
+                    locationPermissionState.value = repository.hasWeatherLocationPermission()
+                    if (!cfg.showWidgets) {
+                        weatherState.value = null
+                    } else {
+                        weatherState.value = repository.fetchCurrentWeather(
+                            forceRefresh = false,
+                            useFixedLocation = cfg.useFixed,
+                            fixedCityName = cfg.cityName,
+                            fixedLatitude = cfg.lat,
+                            fixedLongitude = cfg.lon,
+                        )
+                    }
+                }
+        }
     }
 
     private val widgetsFlow = combine(
@@ -71,6 +113,7 @@ class LauncherViewModel(
         isBrowsingAllApps,
         selectedAppForMenu,
         isSettingsOpen,
+        homeResetTick,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val allApps = values[0] as List<AppInfo>
@@ -81,6 +124,7 @@ class LauncherViewModel(
         val browsingAll = values[5] as Boolean
         val selectedApp = values[6] as AppInfo?
         val settingsOpen = values[7] as Boolean
+        val resetTick = values[8] as Int
 
         val appByPackage = allApps.associateBy { it.packageName }
         val favorites = prefs.favoritePackages.mapNotNull { appByPackage[it] }
@@ -91,7 +135,16 @@ class LauncherViewModel(
         val filtered = if (trimmedQuery.isEmpty()) {
             visibleApps
         } else {
-            allApps.filter { it.label.contains(trimmedQuery, ignoreCase = true) }
+            rankSearchResults(
+                apps = allApps,
+                query = trimmedQuery,
+                launchCounts = prefs.appLaunchCounts,
+            )
+        }
+        val calculatorResult = if (searching && trimmedQuery.isNotEmpty()) {
+            CalculatorEvaluator.evaluate(trimmedQuery)
+        } else {
+            null
         }
 
         val matchesSolisEntry = trimmedQuery.isEmpty() || (
@@ -124,8 +177,10 @@ class LauncherViewModel(
             availableLetters = letters,
             letterToListIndex = letterToIndex,
             searchQuery = query,
+            calculatorResult = calculatorResult,
             isSearching = searching,
             isBrowsingAllApps = browsingAll,
+            homeResetTick = resetTick,
             preferences = prefs,
             widgets = widgets,
             selectedAppForMenu = selectedApp,
@@ -141,12 +196,16 @@ class LauncherViewModel(
         )
 
     fun onAppClick(app: AppInfo) {
-        repository.launchApp(app)
+        val launched = repository.launchApp(app)
+        if (launched) {
+            viewModelScope.launch { repository.incrementAppLaunchCount(app.packageName) }
+        }
         if (isSearching.value) {
             searchQuery.value = ""
             isSearching.value = false
         }
         isBrowsingAllApps.value = false
+        homeResetTick.value += 1
     }
 
     fun onOpenSolisSettings() {
@@ -159,6 +218,20 @@ class LauncherViewModel(
 
     fun setBrowsingAllApps(browsing: Boolean) {
         isBrowsingAllApps.value = browsing
+        if (!browsing) {
+            homeResetTick.value += 1
+        }
+    }
+
+    fun returnToHomeTop() {
+        selectedAppForMenu.value = null
+        isSettingsOpen.value = false
+        if (isSearching.value) {
+            searchQuery.value = ""
+            isSearching.value = false
+        }
+        isBrowsingAllApps.value = false
+        homeResetTick.value += 1
     }
 
     fun onAppLongClick(app: AppInfo) {
@@ -203,6 +276,7 @@ class LauncherViewModel(
         isSearching.value = active
         if (!active) {
             searchQuery.value = ""
+            homeResetTick.value += 1
         }
     }
 
@@ -210,17 +284,25 @@ class LauncherViewModel(
         searchQuery.value = query
     }
 
-    fun onSearchSubmit() {
+    /**
+     * Submits the active search query, launching the top-ranked app or Solis Settings.
+     * Returns `true` if handled locally, or `false` so the caller can copy a calculator
+     * result or fall back to web search.
+     */
+    fun onSearchSubmit(): Boolean {
         val current = uiState.value
         val trimmed = current.searchQuery.trim()
-        if (trimmed.isEmpty()) return
-        when {
-            current.filteredApps.size == 1 && !current.showSolisSettingsInSearch -> {
+        if (trimmed.isEmpty()) return true
+        return when {
+            current.filteredApps.isNotEmpty() -> {
                 onAppClick(current.filteredApps.first())
+                true
             }
-            current.filteredApps.isEmpty() && current.showSolisSettingsInSearch -> {
+            current.showSolisSettingsInSearch -> {
                 onOpenSolisSettings()
+                true
             }
+            else -> false
         }
     }
 
@@ -287,13 +369,35 @@ class LauncherViewModel(
 
     fun refreshWeather(force: Boolean = true) {
         locationPermissionState.value = repository.hasWeatherLocationPermission()
-        if (!locationPermissionState.value) {
-            weatherState.value = null
-            return
-        }
         viewModelScope.launch {
-            weatherState.value = repository.fetchCurrentWeather(forceRefresh = force)
+            val prefs = repository.preferences.first()
+            if (!prefs.showWidgets) {
+                weatherState.value = null
+                return@launch
+            }
+            weatherState.value = repository.fetchCurrentWeather(
+                forceRefresh = force,
+                useFixedLocation = prefs.weatherUseFixedLocation,
+                fixedCityName = prefs.weatherCityName,
+                fixedLatitude = prefs.weatherLatitude,
+                fixedLongitude = prefs.weatherLongitude,
+            )
         }
+    }
+
+    suspend fun searchWeatherCities(query: String): List<GeocodedCity> =
+        repository.searchWeatherCities(query)
+
+    fun setWeatherUseFixedLocation(useFixed: Boolean) {
+        viewModelScope.launch { repository.setWeatherUseFixedLocation(useFixed) }
+    }
+
+    fun setWeatherFixedCity(city: GeocodedCity) {
+        viewModelScope.launch { repository.setWeatherFixedCity(city) }
+    }
+
+    fun clearWeatherFixedCity() {
+        viewModelScope.launch { repository.clearWeatherFixedCity() }
     }
 
     fun setUse24HourFormat(use24Hour: Boolean) {
@@ -321,6 +425,64 @@ class LauncherViewModel(
     }
 
     companion object {
+        private val DIACRITICS_REGEX = Regex("\\p{Mn}+")
+
+        private fun normalizeForSearch(text: String): String {
+            val decomposed = Normalizer.normalize(text.trim(), Normalizer.Form.NFD)
+            return DIACRITICS_REGEX.replace(decomposed, "").lowercase(Locale.ROOT)
+        }
+
+        /**
+         * Filters and ranks apps for Universal Search using accent-insensitive matching,
+         * prioritizing exact/prefix/word-start matches and frequently launched apps.
+         */
+        internal fun rankSearchResults(
+            apps: List<AppInfo>,
+            query: String,
+            launchCounts: Map<String, Int>,
+        ): List<AppInfo> {
+            val normalizedQuery = normalizeForSearch(query)
+            if (normalizedQuery.isEmpty()) return apps
+
+            data class ScoredApp(
+                val app: AppInfo,
+                val matchTier: Int,
+                val launchCount: Int,
+                val originalIndex: Int,
+            )
+
+            val matches = ArrayList<ScoredApp>()
+            apps.forEachIndexed { idx, app ->
+                val normalizedLabel = normalizeForSearch(app.label)
+                if (!normalizedLabel.contains(normalizedQuery)) return@forEachIndexed
+
+                val tier = when {
+                    normalizedLabel == normalizedQuery -> 0
+                    normalizedLabel.startsWith(normalizedQuery) -> 1
+                    normalizedLabel.split(' ', '-', '_', '.').any { it.startsWith(normalizedQuery) } -> 2
+                    else -> 3
+                }
+                matches.add(
+                    ScoredApp(
+                        app = app,
+                        matchTier = tier,
+                        launchCount = launchCounts[app.packageName] ?: 0,
+                        originalIndex = idx,
+                    ),
+                )
+            }
+
+            return matches
+                .sortedWith(
+                    compareBy<ScoredApp>(
+                        { it.matchTier },
+                        { -it.launchCount },
+                        { it.originalIndex },
+                    ),
+                )
+                .map { it.app }
+        }
+
         /**
          * Builds the ★ + A-Z symbol list and computes the exact LazyColumn item indices
          * inside the unified continuous list (Clock + ★ FAVORITOS section + A-Z sections).

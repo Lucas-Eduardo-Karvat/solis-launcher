@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -193,7 +194,11 @@ fun SolisClockHeader(
                             modifier = Modifier.size(15.dp),
                         )
                         Text(
-                            text = "${weather.temperatureCelsius}° ${weather.conditionLabel}",
+                            text = if (weather.cityName.isNullOrBlank()) {
+                                "${weather.temperatureCelsius}° ${weather.conditionLabel}"
+                            } else {
+                                "${weather.temperatureCelsius}° ${weather.conditionLabel} · ${weather.cityName}"
+                            },
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Medium,
@@ -201,6 +206,7 @@ fun SolisClockHeader(
                                 shadow = textShadow,
                             ),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

@@ -51,10 +51,7 @@ class MainActivity : ComponentActivity() {
                         openSettingsTrigger.value = null
                     }
                     false -> {
-                        launcherViewModel.dismissAppMenu()
-                        launcherViewModel.setSettingsOpen(false)
-                        launcherViewModel.onSearchToggle(false)
-                        launcherViewModel.setBrowsingAllApps(false)
+                        launcherViewModel.returnToHomeTop()
                         openSettingsTrigger.value = null
                     }
                     null -> Unit
@@ -75,13 +72,14 @@ class MainActivity : ComponentActivity() {
                     controller.isAppearanceLightNavigationBars = useDarkSystemIcons
                 }
 
-                // Intercept Back so pressing Back on the home screen closes overlays or stays home.
+                // Intercept Back so pressing Back on the home screen closes overlays or returns to true top.
                 BackHandler {
                     when {
                         uiState.selectedAppForMenu != null -> launcherViewModel.dismissAppMenu()
                         uiState.isSettingsOpen -> launcherViewModel.setSettingsOpen(false)
                         uiState.isSearching -> launcherViewModel.onSearchToggle(false)
-                        uiState.isBrowsingAllApps -> launcherViewModel.setBrowsingAllApps(false)
+                        uiState.isBrowsingAllApps -> launcherViewModel.returnToHomeTop()
+                        else -> launcherViewModel.returnToHomeTop()
                     }
                 }
 

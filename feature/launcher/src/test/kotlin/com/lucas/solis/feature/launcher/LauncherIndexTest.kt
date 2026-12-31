@@ -1,5 +1,6 @@
 package com.lucas.solis.feature.launcher
 
+import androidx.compose.ui.unit.dp
 import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
@@ -10,6 +11,8 @@ import com.lucas.solis.core.model.LauncherStylePreset
 import com.lucas.solis.core.model.WallpaperStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -193,5 +196,49 @@ class LauncherIndexTest {
         assertTrue(updatePullArmedState(currentlyArmed = true, rawDragPx = armDist * 0.88f, armDistancePx = armDist))
         // Disarms cleanly once pulled back below 82%
         assertFalse(updatePullArmedState(currentlyArmed = true, rawDragPx = armDist * 0.80f, armDistancePx = armDist))
+    }
+
+    @Test
+    fun `alphabet touch width stays slim so edge taps do not hijack app rows`() {
+        assertEquals(40.dp, ALPHABET_TOUCH_WIDTH)
+    }
+
+    @Test
+    fun `calculator evaluator parses arithmetic safely and ignores non-math queries`() {
+        assertEquals("207", CalculatorEvaluator.evaluate("180 * 1.15")?.formattedValue)
+        assertEquals("25", CalculatorEvaluator.evaluate("12,5 * 2")?.formattedValue)
+        assertEquals("50", CalculatorEvaluator.evaluate("(100 + 50) / 3")?.formattedValue)
+        assertEquals("30", CalculatorEvaluator.evaluate("200 * 15%")?.formattedValue)
+        assertEquals("60", CalculatorEvaluator.evaluate("12 x 5")?.formattedValue)
+        assertNotNull(CalculatorEvaluator.evaluate("125*3"))
+        assertEquals("375", CalculatorEvaluator.evaluate("125*3")?.formattedValue)
+
+        assertNull(CalculatorEvaluator.evaluate("10 / 0"))
+        assertNull(CalculatorEvaluator.evaluate("2048"))
+        assertNull(CalculatorEvaluator.evaluate("xbox"))
+        assertNull(CalculatorEvaluator.evaluate("chrome"))
+    }
+
+    @Test
+    fun `rankSearchResults prioritizes prefix, frequency, and accent-insensitive matches`() {
+        val apps = listOf(
+            AppInfo("pkg.calendar", "Act", "Calendar"),
+            AppInfo("pkg.chrome", "Act", "Chrome"),
+            AppInfo("pkg.relogio", "Act", "Relógio"),
+            AppInfo("pkg.micro", "Act", "Microchat"),
+        )
+        val counts = mapOf(
+            "pkg.calendar" to 1,
+            "pkg.chrome" to 12,
+        )
+
+        val cRanked = LauncherViewModel.rankSearchResults(apps, "c", counts)
+        assertEquals("pkg.chrome", cRanked[0].packageName)
+        assertEquals("pkg.calendar", cRanked[1].packageName)
+        assertEquals("pkg.micro", cRanked[2].packageName)
+
+        val accentMatched = LauncherViewModel.rankSearchResults(apps, "relogio", counts)
+        assertEquals(1, accentMatched.size)
+        assertEquals("pkg.relogio", accentMatched[0].packageName)
     }
 }

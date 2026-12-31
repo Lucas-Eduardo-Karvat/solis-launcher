@@ -78,10 +78,11 @@ const val FAVORITES_STAR: Char = '★'
 const val SOLIS_SUN: Char = '☀'
 
 /**
- * Invisible full-height edge touch strip width for the alphabet rail, shared with
- * LauncherScreen so pull-down-to-search excludes the exact alphabet touch zone.
+ * Slim edge touch strip width for the alphabet rail, shared with LauncherScreen so
+ * pull-down-to-search excludes the exact alphabet touch zone and tapping apps near
+ * the edge never triggers the rail accidentally.
  */
-val ALPHABET_TOUCH_WIDTH = 80.dp
+val ALPHABET_TOUCH_WIDTH = 40.dp
 
 /**
  * Computes an ergonomic one-handed thumb-zone vertical span that keeps a comfortable upper
@@ -366,6 +367,13 @@ fun AlphabetRail(
             .pointerInput(letters) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    val (spanTop, spanSlot, spanHeight) = computeSpan()
+                    val verticalPad = spanSlot * 1.5f
+                    if (down.position.y < spanTop - verticalPad ||
+                        down.position.y > spanTop + spanHeight + verticalPad
+                    ) {
+                        return@awaitEachGesture
+                    }
                     down.consume()
                     val clampedStart = clampToSpan(down.position.y)
                     rawTouchYPx.floatValue = clampedStart
