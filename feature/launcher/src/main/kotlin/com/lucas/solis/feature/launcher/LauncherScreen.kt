@@ -11,6 +11,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,21 +54,27 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Shop
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,6 +83,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -122,6 +131,8 @@ import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.AppShortcutInfo
+import com.lucas.solis.core.model.DailyUsageSnapshot
 import com.lucas.solis.core.model.IconVisualStyle
 import com.lucas.solis.core.model.ListAlignment
 import com.lucas.solis.core.ui.AppIconCache
@@ -225,9 +236,10 @@ fun LauncherScreen(
             delay(300)
             AppIconCache.prewarm(
                 context = context,
-                packageNames = state.visibleApps.map { it.packageName },
+                packageNames = state.visibleApps.map { it.preferenceKey },
                 limit = 64,
             )
+            viewModel.refreshDailyUsage()
         }
     }
 
@@ -594,6 +606,7 @@ fun LauncherScreen(
                     val onAppLongClickRef = remember(viewModel) { viewModel::onAppLongClick }
                     val onOpenStudioRef = remember(viewModel) { viewModel::onOpenSolisSettings }
                     val onAlarmClickRef = remember(viewModel) { viewModel::onAlarmWidgetClick }
+                    val onCalendarClickRef = remember(viewModel) { viewModel::onCalendarWidgetClick }
                     val onWeatherClickRef = remember(viewModel) { { viewModel.refreshWeather(force = true) } }
 
                     // Pure GPU-phase elastic stretch (zero recompositions during drag or spring-back)
@@ -729,9 +742,11 @@ fun LauncherScreen(
                                                     Alignment.Start
                                                 },
                                                 showWidgets = prefs.showWidgets,
+                                                showCalendarWidget = prefs.showCalendarWidget,
                                                 widgets = state.widgets,
                                                 onAlarmClick = onAlarmClickRef,
                                                 onWeatherClick = onWeatherClickRef,
+                                                onCalendarClick = onCalendarClickRef,
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .combinedClickable(
@@ -786,6 +801,12 @@ fun LauncherScreen(
                                                 verticalPadding = rowVerticalPad,
                                                 centered = centeredList,
                                                 onClick = onOpenStudioRef,
+                                            )
+
+                                            is HomeListEntry.MindfulUsage -> MindfulUsageCard(
+                                                snapshot = entry.snapshot,
+                                                iconStyle = prefs.iconStyle,
+                                                modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
                                             )
 
                                             HomeListEntry.BottomSpacer -> Spacer(
@@ -874,6 +895,11 @@ fun LauncherScreen(
                 onAlphabetHapticsChange = viewModel::setAlphabetHapticsEnabled,
                 onShowClockChange = viewModel::setShowClock,
                 onShowWidgetsChange = viewModel::setShowWidgets,
+                onShowCalendarWidgetChange = viewModel::setShowCalendarWidget,
+                onRefreshCalendar = viewModel::refreshCalendarEvent,
+                onShowMindfulUsageCardChange = viewModel::setShowMindfulUsageCard,
+                onMindfulCardPlacementChange = viewModel::setMindfulCardPlacement,
+                onOpenUsageAccessSettings = viewModel::openUsageAccessSettings,
                 onWeatherUseFixedLocationChange = viewModel::setWeatherUseFixedLocation,
                 onSearchWeatherCities = viewModel::searchWeatherCities,
                 onSelectWeatherCity = viewModel::setWeatherFixedCity,
@@ -892,18 +918,32 @@ fun LauncherScreen(
     }
 
     state.selectedAppForMenu?.let { app ->
-        val isFav = app.packageName in prefs.favoritePackages
-        val isHidden = app.packageName in prefs.hiddenPackages
+        val isFav = app.preferenceKey in prefs.favoritePackages
+        val isHidden = app.preferenceKey in prefs.hiddenPackages
+        val isPaused = app.preferenceKey in prefs.mindfulPausePackages
         AppContextBottomSheet(
             app = app,
             iconStyle = prefs.iconStyle,
+            shortcuts = state.selectedAppShortcuts,
             isFavorite = isFav,
             isHidden = isHidden,
+            isMindfulPauseEnabled = isPaused,
+            onShortcutClick = viewModel::launchShortcut,
             onToggleFavorite = { viewModel.toggleFavorite(app) },
             onToggleHidden = { viewModel.toggleHidden(app) },
+            onToggleMindfulPause = { viewModel.toggleMindfulPause(app) },
             onAppInfo = { viewModel.openAppInfo(app) },
             onUninstall = { viewModel.uninstallApp(app) },
             onDismiss = viewModel::dismissAppMenu,
+        )
+    }
+
+    state.pendingMindfulPauseApp?.let { pausedApp ->
+        MindfulPauseDialog(
+            app = pausedApp,
+            iconStyle = prefs.iconStyle,
+            onProceed = viewModel::confirmMindfulPauseLaunch,
+            onCancel = viewModel::dismissMindfulPause,
         )
     }
 }
@@ -1343,7 +1383,7 @@ private fun AppListRow(
                 contentDescription = app.label,
                 iconStyle = iconStyle,
                 sizeDp = iconSizeDp,
-                packageKey = app.packageName,
+                packageKey = app.preferenceKey,
                 label = app.label,
             )
             Spacer(modifier = Modifier.width(15.dp))
@@ -1368,10 +1408,14 @@ private fun AppListRow(
 private fun AppContextBottomSheet(
     app: AppInfo,
     iconStyle: IconVisualStyle,
+    shortcuts: List<AppShortcutInfo>,
     isFavorite: Boolean,
     isHidden: Boolean,
+    isMindfulPauseEnabled: Boolean,
+    onShortcutClick: (AppShortcutInfo) -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleHidden: () -> Unit,
+    onToggleMindfulPause: () -> Unit,
     onAppInfo: () -> Unit,
     onUninstall: () -> Unit,
     onDismiss: () -> Unit,
@@ -1400,13 +1444,13 @@ private fun AppContextBottomSheet(
                     contentDescription = app.label,
                     iconStyle = if (iconStyle == IconVisualStyle.HIDDEN) IconVisualStyle.ORIGINAL else iconStyle,
                     sizeDp = 44,
-                    packageKey = app.packageName,
+                    packageKey = app.preferenceKey,
                     label = app.label,
                 )
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = app.label,
+                        text = if (app.isWorkProfile) "${app.label} (Trabalho)" else app.label,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFFF8FAFC),
@@ -1423,7 +1467,48 @@ private fun AppContextBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            if (shortcuts.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    shortcuts.forEach { shortcut ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(tileBg)
+                                .border(0.8.dp, tileBorder, RoundedCornerShape(14.dp))
+                                .clickable { onShortcutClick(shortcut) }
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bolt,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = shortcut.label,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFFF8FAFC),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = Color(0xFF94A3B8),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1456,6 +1541,15 @@ private fun AppContextBottomSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 SheetActionTile(
+                    icon = Icons.Rounded.HourglassTop,
+                    label = if (isMindfulPauseEnabled) "Remover pausa 2s" else "Pausa consciente",
+                    tint = if (isMindfulPauseEnabled) Color(0xFF34D399) else Color(0xFFA78BFA),
+                    tileBg = tileBg,
+                    tileBorder = tileBorder,
+                    onClick = onToggleMindfulPause,
+                    modifier = Modifier.weight(1f),
+                )
+                SheetActionTile(
                     icon = Icons.Rounded.Info,
                     label = "Informações",
                     tint = Color(0xFFCBD5E1),
@@ -1464,18 +1558,239 @@ private fun AppContextBottomSheet(
                     onClick = onAppInfo,
                     modifier = Modifier.weight(1f),
                 )
-                SheetActionTile(
-                    icon = Icons.Rounded.DeleteOutline,
-                    label = "Desinstalar",
-                    tint = Color(0xFFF87171),
-                    tileBg = tileBg,
-                    tileBorder = tileBorder,
-                    onClick = onUninstall,
-                    modifier = Modifier.weight(1f),
-                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            SheetActionTile(
+                icon = Icons.Rounded.DeleteOutline,
+                label = "Desinstalar",
+                tint = Color(0xFFF87171),
+                tileBg = tileBg,
+                tileBorder = tileBorder,
+                onClick = onUninstall,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/**
+ * Horizontal rectangular Mindful Usage card displaying today's total screen time
+ * and Top 3 apps with smooth animated horizontal progress bars.
+ */
+@Composable
+private fun MindfulUsageCard(
+    snapshot: DailyUsageSnapshot,
+    iconStyle: IconVisualStyle,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalSolisPalette.current
+    val shape = RoundedCornerShape(18.dp)
+    var animatedIn by remember { mutableStateOf(false) }
+
+    LaunchedEffect(snapshot.totalMillis) {
+        animatedIn = true
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(palette.surface.copy(alpha = 0.62f))
+            .border(0.8.dp, palette.borderColor.copy(alpha = 0.45f), shape)
+            .padding(horizontal = 15.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.SelfImprovement,
+                contentDescription = null,
+                tint = palette.accent,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "USO HOJE",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 11.sp,
+                    letterSpacing = 1.2.sp,
+                ),
+                color = palette.textSecondary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = snapshot.formattedTotal,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = palette.accent,
+            )
+        }
+
+        snapshot.topApps.forEachIndexed { idx, entry ->
+            val targetFraction = if (animatedIn) entry.fillFraction else 0f
+            val animatedFill by animateFloatAsState(
+                targetValue = targetFraction,
+                animationSpec = tween(
+                    durationMillis = 580 + idx * 110,
+                    easing = FastOutSlowInEasing,
+                ),
+                label = "usageBar_$idx",
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (iconStyle != IconVisualStyle.HIDDEN) {
+                        StyledAppIcon(
+                            contentDescription = null,
+                            iconStyle = iconStyle,
+                            sizeDp = 18,
+                            packageKey = entry.packageName,
+                            label = entry.label,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = entry.label,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = entry.formattedDuration,
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                        color = palette.textSecondary,
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(palette.textSecondary.copy(alpha = 0.16f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(animatedFill.coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(
+                                palette.accent.copy(
+                                    alpha = when (idx) {
+                                        0 -> 0.95f
+                                        1 -> 0.72f
+                                        else -> 0.50f
+                                    },
+                                ),
+                            ),
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun MindfulPauseDialog(
+    app: AppInfo,
+    iconStyle: IconVisualStyle,
+    onProceed: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    var ready by remember(app) { mutableStateOf(false) }
+    var progressTarget by remember(app) { mutableFloatStateOf(0f) }
+    val progress by animateFloatAsState(
+        targetValue = progressTarget,
+        animationSpec = tween(durationMillis = 2_000, easing = FastOutSlowInEasing),
+        label = "mindfulPauseBar",
+    )
+
+    LaunchedEffect(app) {
+        progressTarget = 1f
+        delay(2_000)
+        ready = true
+    }
+
+    AlertDialog(
+        onDismissRequest = onCancel,
+        containerColor = Color(0xFF131720),
+        titleContentColor = Color(0xFFF8FAFC),
+        textContentColor = Color(0xFF94A3B8),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StyledAppIcon(
+                    contentDescription = app.label,
+                    iconStyle = if (iconStyle == IconVisualStyle.HIDDEN) IconVisualStyle.ORIGINAL else iconStyle,
+                    sizeDp = 32,
+                    packageKey = app.preferenceKey,
+                    label = app.label,
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = "Abrir ${app.label}?",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = if (ready) {
+                        "Se precisar mesmo agora, toque para continuar."
+                    } else {
+                        "Respire fundo por um instante..."
+                    },
+                    fontSize = 13.5.sp,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(Color(0xFF202737)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(Color(0xFFFFB84D)),
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel) {
+                Text("Voltar", color = Color(0xFF94A3B8))
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onProceed,
+                enabled = ready,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFFFB84D),
+                    contentColor = Color(0xFF1F1300),
+                ),
+            ) {
+                Text("Abrir")
+            }
+        },
+    )
 }
 
 @Composable

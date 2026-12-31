@@ -2,6 +2,8 @@ package com.lucas.solis.feature.launcher
 
 import androidx.compose.runtime.Immutable
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.AppShortcutInfo
+import com.lucas.solis.core.model.DailyUsageSnapshot
 import com.lucas.solis.core.model.HomeWidgetSnapshot
 import com.lucas.solis.core.model.LauncherPreferences
 
@@ -68,6 +70,14 @@ sealed interface HomeListEntry {
     }
 
     @Immutable
+    data class MindfulUsage(
+        val snapshot: DailyUsageSnapshot,
+    ) : HomeListEntry {
+        override val key: String = "mindful_usage_card"
+        override val contentType: Int = TYPE_MINDFUL_USAGE
+    }
+
+    @Immutable
     data object BottomSpacer : HomeListEntry {
         override val key: String = "home_empty_longpress_area"
         override val contentType: Int = TYPE_SPACER
@@ -83,6 +93,7 @@ sealed interface HomeListEntry {
         const val TYPE_SOLIS_ENTRY = 7
         const val TYPE_SPACER = 8
         const val TYPE_SOLIS_HEADER = 9
+        const val TYPE_MINDFUL_USAGE = 12
     }
 }
 
@@ -107,6 +118,8 @@ data class LauncherUiState(
     val preferences: LauncherPreferences = LauncherPreferences(),
     val widgets: HomeWidgetSnapshot = HomeWidgetSnapshot(),
     val selectedAppForMenu: AppInfo? = null,
+    val selectedAppShortcuts: List<AppShortcutInfo> = emptyList(),
+    val pendingMindfulPauseApp: AppInfo? = null,
     val isSettingsOpen: Boolean = false,
     val isLoading: Boolean = true,
 )

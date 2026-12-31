@@ -112,6 +112,7 @@ import com.lucas.solis.core.model.LauncherPreferences
 import com.lucas.solis.core.model.LauncherStylePreset
 import com.lucas.solis.core.model.ListAlignment
 import com.lucas.solis.core.model.ListDensity
+import com.lucas.solis.core.model.MindfulCardPlacement
 import com.lucas.solis.core.model.TextSizeScale
 import com.lucas.solis.core.model.WallpaperStyle
 import com.lucas.solis.core.ui.LocalSolisPalette
@@ -175,6 +176,11 @@ fun SolisSettingsScreen(
     onAlphabetHapticsChange: (Boolean) -> Unit,
     onShowClockChange: (Boolean) -> Unit,
     onShowWidgetsChange: (Boolean) -> Unit,
+    onShowCalendarWidgetChange: (Boolean) -> Unit,
+    onRefreshCalendar: () -> Unit,
+    onShowMindfulUsageCardChange: (Boolean) -> Unit,
+    onMindfulCardPlacementChange: (MindfulCardPlacement) -> Unit,
+    onOpenUsageAccessSettings: () -> Unit,
     onWeatherUseFixedLocationChange: (Boolean) -> Unit,
     onSearchWeatherCities: suspend (String) -> List<GeocodedCity>,
     onSelectWeatherCity: (GeocodedCity) -> Unit,
@@ -274,6 +280,11 @@ fun SolisSettingsScreen(
                     onAlphabetHapticsChange = onAlphabetHapticsChange,
                     onShowClockChange = onShowClockChange,
                     onShowWidgetsChange = onShowWidgetsChange,
+                    onShowCalendarWidgetChange = onShowCalendarWidgetChange,
+                    onRefreshCalendar = onRefreshCalendar,
+                    onShowMindfulUsageCardChange = onShowMindfulUsageCardChange,
+                    onMindfulCardPlacementChange = onMindfulCardPlacementChange,
+                    onOpenUsageAccessSettings = onOpenUsageAccessSettings,
                     onWeatherUseFixedLocationChange = onWeatherUseFixedLocationChange,
                     onSearchWeatherCities = onSearchWeatherCities,
                     onSelectWeatherCity = onSelectWeatherCity,
@@ -708,12 +719,12 @@ private fun FavoritesManagerTab(
     val haptics = LocalHapticFeedback.current
     var query by remember { mutableStateOf("") }
 
-    val favoritePackages = remember(favorites) { favorites.mapTo(HashSet()) { it.packageName } }
+    val favoritePackages = remember(favorites) { favorites.mapTo(HashSet()) { it.preferenceKey } }
     val trimmed = query.trim()
 
     val nonFavoriteApps = remember(allApps, favoritePackages, trimmed) {
         allApps.filter { app ->
-            app.packageName !in favoritePackages &&
+            app.preferenceKey !in favoritePackages &&
                 (trimmed.isEmpty() || app.label.contains(trimmed, ignoreCase = true))
         }
     }
@@ -1274,6 +1285,11 @@ private fun SettingsStudioTab(
     onAlphabetHapticsChange: (Boolean) -> Unit,
     onShowClockChange: (Boolean) -> Unit,
     onShowWidgetsChange: (Boolean) -> Unit,
+    onShowCalendarWidgetChange: (Boolean) -> Unit,
+    onRefreshCalendar: () -> Unit,
+    onShowMindfulUsageCardChange: (Boolean) -> Unit,
+    onMindfulCardPlacementChange: (MindfulCardPlacement) -> Unit,
+    onOpenUsageAccessSettings: () -> Unit,
     onWeatherUseFixedLocationChange: (Boolean) -> Unit,
     onSearchWeatherCities: suspend (String) -> List<GeocodedCity>,
     onSelectWeatherCity: (GeocodedCity) -> Unit,
@@ -1291,6 +1307,11 @@ private fun SettingsStudioTab(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) onRefreshWeather()
+    }
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) onRefreshCalendar()
     }
 
     LazyColumn(
@@ -1472,6 +1493,45 @@ private fun SettingsStudioTab(
                                     )
                                 }
                             }
+                            GroupDivider()
+                            CleanSwitchRow(
+                                title = "Agenda de hoje",
+                                subtitle = if (widgets.hasCalendarPermission) {
+                                    "Mostra próximo compromisso abaixo da data"
+                                } else {
+                                    "Opcional • exibe próximo evento de hoje"
+                                },
+                                checked = preferences.showCalendarWidget,
+                                onCheckedChange = onShowCalendarWidgetChange,
+                            )
+                            if (preferences.showCalendarWidget && !widgets.hasCalendarPermission) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            calendarPermissionLauncher.launch(
+                                                Manifest.permission.READ_CALENDAR,
+                                            )
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Ativar permissão de Agenda",
+                                        fontFamily = studioFont,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = StudioColors.Accent,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = StudioColors.Accent,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                     GroupDivider()
@@ -1500,6 +1560,64 @@ private fun SettingsStudioTab(
                             labelOf = { it.displayName },
                             onSelect = onListDensityChange,
                         )
+                    }
+                }
+            }
+        }
+
+        // Mindful Usage (Bem-estar Digital)
+        item(key = "settings_mindful") {
+            Column {
+                SectionLabel("USO CONSCIENTE")
+                CleanGroupBox {
+                    CleanSwitchRow(
+                        title = "Card de uso diário (Top 3 apps)",
+                        subtitle = if (widgets.hasUsagePermission) {
+                            "Ativo • mostra total do dia com barrinhas animadas"
+                        } else {
+                            "Opcional • requer acesso ao uso do Android"
+                        },
+                        checked = preferences.showMindfulUsageCard,
+                        onCheckedChange = onShowMindfulUsageCardChange,
+                    )
+                    if (preferences.showMindfulUsageCard) {
+                        GroupDivider()
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            LabeledSegmentedControl(
+                                label = "Onde exibir o card",
+                                options = MindfulCardPlacement.entries,
+                                selected = preferences.mindfulCardPlacement,
+                                labelOf = { it.displayName },
+                                onSelect = onMindfulCardPlacementChange,
+                            )
+                        }
+                        if (!widgets.hasUsagePermission) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onOpenUsageAccessSettings)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Conceder Acesso ao Uso no Android",
+                                    fontFamily = studioFont,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = StudioColors.Accent,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = StudioColors.Accent,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }

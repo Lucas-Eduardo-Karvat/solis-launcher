@@ -8,6 +8,9 @@ import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.AppShortcutInfo
+import com.lucas.solis.core.model.CalendarEventInfo
+import com.lucas.solis.core.model.DailyUsageSnapshot
 import com.lucas.solis.core.model.GeocodedCity
 import com.lucas.solis.core.model.HomeWidgetSnapshot
 import com.lucas.solis.core.model.IconSizeScale
@@ -17,6 +20,7 @@ import com.lucas.solis.core.model.LauncherPreferences
 import com.lucas.solis.core.model.LauncherStylePreset
 import com.lucas.solis.core.model.ListAlignment
 import com.lucas.solis.core.model.ListDensity
+import com.lucas.solis.core.model.MindfulCardPlacement
 import com.lucas.solis.core.model.NextAlarmInfo
 import com.lucas.solis.core.model.TextSizeScale
 import com.lucas.solis.core.model.WallpaperStyle
@@ -50,9 +54,17 @@ class LauncherViewModel(
     private val isBrowsingAllApps = MutableStateFlow(false)
     private val homeResetTick = MutableStateFlow(0)
     private val selectedAppForMenu = MutableStateFlow<AppInfo?>(null)
+    private val selectedAppShortcuts = MutableStateFlow<List<AppShortcutInfo>>(emptyList())
+    private val pendingMindfulPauseApp = MutableStateFlow<AppInfo?>(null)
     private val isSettingsOpen = MutableStateFlow(false)
     private val weatherState = MutableStateFlow<WeatherInfo?>(null)
+    private val calendarEventState = MutableStateFlow<CalendarEventInfo?>(null)
+    private val dailyUsageState = MutableStateFlow<DailyUsageSnapshot?>(null)
     private val locationPermissionState = MutableStateFlow(repository.hasWeatherLocationPermission())
+    private val calendarPermissionState = MutableStateFlow(repository.hasCalendarPermission())
+    private val usagePermissionState = MutableStateFlow(repository.hasUsageAccessPermission())
+    @Volatile
+    private var latestInstalledLabels: Map<String, String> = emptyMap()
 
     private data class WeatherConfigKey(
         val showWidgets: Boolean,
@@ -95,12 +107,20 @@ class LauncherViewModel(
     private val widgetsFlow = combine(
         repository.nextAlarm(),
         weatherState,
+        calendarEventState,
+        dailyUsageState,
         locationPermissionState,
-    ) { alarm, weather, hasPermission ->
+        calendarPermissionState,
+        usagePermissionState,
+    ) { vals ->
         HomeWidgetSnapshot(
-            nextAlarm = alarm,
-            weather = weather,
-            hasLocationPermission = hasPermission,
+            nextAlarm = vals[0] as NextAlarmInfo?,
+            weather = vals[1] as WeatherInfo?,
+            nextCalendarEvent = vals[2] as CalendarEventInfo?,
+            dailyUsage = vals[3] as DailyUsageSnapshot?,
+            hasLocationPermission = vals[4] as Boolean,
+            hasCalendarPermission = vals[5] as Boolean,
+            hasUsagePermission = vals[6] as Boolean,
         )
     }
 
@@ -112,6 +132,8 @@ class LauncherViewModel(
         isSearching,
         isBrowsingAllApps,
         selectedAppForMenu,
+        selectedAppShortcuts,
+        pendingMindfulPauseApp,
         isSettingsOpen,
         homeResetTick,
     ) { values ->
@@ -123,13 +145,18 @@ class LauncherViewModel(
         val searching = values[4] as Boolean
         val browsingAll = values[5] as Boolean
         val selectedApp = values[6] as AppInfo?
-        val settingsOpen = values[7] as Boolean
-        val resetTick = values[8] as Int
+        @Suppress("UNCHECKED_CAST")
+        val shortcuts = values[7] as List<AppShortcutInfo>
+        val pauseApp = values[8] as AppInfo?
+        val settingsOpen = values[9] as Boolean
+        val resetTick = values[10] as Int
 
-        val appByPackage = allApps.associateBy { it.packageName }
-        val favorites = prefs.favoritePackages.mapNotNull { appByPackage[it] }
-        val hiddenApps = allApps.filter { it.packageName in prefs.hiddenPackages }
-        val visibleApps = allApps.filter { it.packageName !in prefs.hiddenPackages }
+        latestInstalledLabels = allApps.associate { it.packageName to it.label }
+
+        val appByKey = allApps.associateBy { it.preferenceKey }
+        val favorites = prefs.favoritePackages.mapNotNull { appByKey[it] }
+        val hiddenApps = allApps.filter { it.preferenceKey in prefs.hiddenPackages }
+        val visibleApps = allApps.filter { it.preferenceKey !in prefs.hiddenPackages }
 
         val trimmedQuery = query.trim()
         val filtered = if (trimmedQuery.isEmpty()) {
@@ -155,16 +182,23 @@ class LauncherViewModel(
                 "estilos".contains(trimmedQuery, ignoreCase = true)
             )
 
+        val activeUsageCard = if (prefs.showMindfulUsageCard) widgets.dailyUsage else null
+        val usageBelowFavorites = activeUsageCard != null &&
+            prefs.mindfulCardPlacement == MindfulCardPlacement.BELOW_FAVORITES
+
         val (letters, letterToIndex) = buildAlphabetIndex(
             visibleApps = visibleApps,
             favoritesCount = favorites.size,
             showClock = prefs.showClock,
+            hasUsageCardBelowFavorites = usageBelowFavorites,
         )
         val homeEntries = buildHomeEntries(
             favorites = favorites,
             visibleApps = visibleApps,
             showClock = prefs.showClock,
             isBrowsingAllApps = browsingAll,
+            dailyUsage = activeUsageCard,
+            mindfulPlacement = prefs.mindfulCardPlacement,
         )
 
         LauncherUiState(
@@ -184,6 +218,8 @@ class LauncherViewModel(
             preferences = prefs,
             widgets = widgets,
             selectedAppForMenu = selectedApp,
+            selectedAppShortcuts = shortcuts,
+            pendingMindfulPauseApp = pauseApp,
             isSettingsOpen = settingsOpen,
             isLoading = false,
         )
@@ -196,9 +232,27 @@ class LauncherViewModel(
         )
 
     fun onAppClick(app: AppInfo) {
+        if (app.preferenceKey in uiState.value.preferences.mindfulPausePackages) {
+            pendingMindfulPauseApp.value = app
+            return
+        }
+        launchAppImmediate(app)
+    }
+
+    fun confirmMindfulPauseLaunch() {
+        val app = pendingMindfulPauseApp.value ?: return
+        pendingMindfulPauseApp.value = null
+        launchAppImmediate(app)
+    }
+
+    fun dismissMindfulPause() {
+        pendingMindfulPauseApp.value = null
+    }
+
+    private fun launchAppImmediate(app: AppInfo) {
         val launched = repository.launchApp(app)
         if (launched) {
-            viewModelScope.launch { repository.incrementAppLaunchCount(app.packageName) }
+            viewModelScope.launch { repository.incrementAppLaunchCount(app.preferenceKey) }
         }
         if (isSearching.value) {
             searchQuery.value = ""
@@ -225,6 +279,8 @@ class LauncherViewModel(
 
     fun returnToHomeTop() {
         selectedAppForMenu.value = null
+        selectedAppShortcuts.value = emptyList()
+        pendingMindfulPauseApp.value = null
         isSettingsOpen.value = false
         if (isSearching.value) {
             searchQuery.value = ""
@@ -236,40 +292,66 @@ class LauncherViewModel(
 
     fun onAppLongClick(app: AppInfo) {
         selectedAppForMenu.value = app
+        selectedAppShortcuts.value = emptyList()
+        viewModelScope.launch {
+            val loaded = repository.loadAppShortcuts(app)
+            if (selectedAppForMenu.value == app) {
+                selectedAppShortcuts.value = loaded
+            }
+        }
     }
 
     fun dismissAppMenu() {
         selectedAppForMenu.value = null
+        selectedAppShortcuts.value = emptyList()
+    }
+
+    fun launchShortcut(shortcut: AppShortcutInfo) {
+        selectedAppForMenu.value = null
+        selectedAppShortcuts.value = emptyList()
+        repository.launchShortcut(shortcut)
     }
 
     fun toggleFavorite(app: AppInfo) {
         viewModelScope.launch {
-            repository.toggleFavorite(app.packageName)
+            repository.toggleFavorite(app.preferenceKey)
             selectedAppForMenu.value = null
+            selectedAppShortcuts.value = emptyList()
         }
     }
 
     fun moveFavorite(app: AppInfo, moveUp: Boolean) {
         viewModelScope.launch {
-            repository.moveFavorite(app.packageName, moveUp)
+            repository.moveFavorite(app.preferenceKey, moveUp)
         }
     }
 
     fun toggleHidden(app: AppInfo) {
         viewModelScope.launch {
-            repository.toggleHidden(app.packageName)
+            repository.toggleHidden(app.preferenceKey)
             selectedAppForMenu.value = null
+            selectedAppShortcuts.value = emptyList()
+        }
+    }
+
+    fun toggleMindfulPause(app: AppInfo) {
+        viewModelScope.launch {
+            repository.toggleMindfulPause(app.preferenceKey)
+            selectedAppForMenu.value = null
+            selectedAppShortcuts.value = emptyList()
         }
     }
 
     fun openAppInfo(app: AppInfo) {
         selectedAppForMenu.value = null
-        repository.openAppInfo(app.packageName)
+        selectedAppShortcuts.value = emptyList()
+        repository.openAppInfo(app)
     }
 
     fun uninstallApp(app: AppInfo) {
         selectedAppForMenu.value = null
-        repository.requestUninstall(app.packageName)
+        selectedAppShortcuts.value = emptyList()
+        repository.requestUninstall(app)
     }
 
     fun onSearchToggle(active: Boolean) {
@@ -364,11 +446,68 @@ class LauncherViewModel(
 
     fun setShowWidgets(show: Boolean) {
         viewModelScope.launch { repository.setShowWidgets(show) }
-        if (show) refreshWeather(force = false)
+        if (show) refreshHomeWidgets(forceWeather = false)
+    }
+
+    fun setShowCalendarWidget(show: Boolean) {
+        viewModelScope.launch { repository.setShowCalendarWidget(show) }
+        if (show) refreshCalendarEvent()
+    }
+
+    fun setShowMindfulUsageCard(show: Boolean) {
+        viewModelScope.launch { repository.setShowMindfulUsageCard(show) }
+        if (show) refreshDailyUsage()
+    }
+
+    fun setMindfulCardPlacement(placement: MindfulCardPlacement) {
+        viewModelScope.launch { repository.setMindfulCardPlacement(placement) }
     }
 
     fun onAlarmWidgetClick() {
         repository.openSystemAlarms()
+    }
+
+    fun onCalendarWidgetClick(startMillis: Long) {
+        repository.openCalendarAt(startMillis)
+    }
+
+    fun openUsageAccessSettings() {
+        repository.openUsageAccessSettings()
+    }
+
+    fun refreshHomeWidgets(forceWeather: Boolean = false) {
+        refreshWeather(force = forceWeather)
+        refreshCalendarEvent()
+        refreshDailyUsage()
+    }
+
+    fun refreshCalendarEvent() {
+        calendarPermissionState.value = repository.hasCalendarPermission()
+        viewModelScope.launch {
+            val prefs = repository.preferences.first()
+            if (!prefs.showWidgets || !prefs.showCalendarWidget || !calendarPermissionState.value) {
+                calendarEventState.value = null
+                return@launch
+            }
+            calendarEventState.value = repository.loadNextCalendarEvent(prefs.use24HourFormat)
+        }
+    }
+
+    fun refreshDailyUsage() {
+        usagePermissionState.value = repository.hasUsageAccessPermission()
+        viewModelScope.launch {
+            val prefs = repository.preferences.first()
+            if (!prefs.showMindfulUsageCard || !usagePermissionState.value) {
+                dailyUsageState.value = null
+                return@launch
+            }
+            val labels = latestInstalledLabels.ifEmpty {
+                uiState.value.visibleApps.associate { it.packageName to it.label }
+            }
+            if (labels.isNotEmpty()) {
+                dailyUsageState.value = repository.loadTodayUsage(labels)
+            }
+        }
     }
 
     fun refreshWeather(force: Boolean = true) {
@@ -495,6 +634,7 @@ class LauncherViewModel(
             visibleApps: List<AppInfo>,
             favoritesCount: Int = 0,
             showClock: Boolean = true,
+            hasUsageCardBelowFavorites: Boolean = false,
         ): Pair<List<Char>, Map<Char, Int>> {
             val letters = mutableListOf(FAVORITES_STAR)
             val indexMap = linkedMapOf<Char, Int>()
@@ -503,7 +643,8 @@ class LauncherViewModel(
             val clockItems = if (showClock) 1 else 0
             val favoritesHeaderItems = 1 // "★ FAVORITOS" section header
             val favoritesBodyItems = if (favoritesCount > 0) favoritesCount else 1 // inline empty hint
-            var offset = clockItems + favoritesHeaderItems + favoritesBodyItems
+            val mindfulCardItems = if (hasUsageCardBelowFavorites) 1 else 0
+            var offset = clockItems + favoritesHeaderItems + favoritesBodyItems + mindfulCardItems
             var lastLetter: Char? = null
 
             for (app in visibleApps) {
@@ -531,8 +672,10 @@ class LauncherViewModel(
             visibleApps: List<AppInfo>,
             showClock: Boolean,
             isBrowsingAllApps: Boolean,
+            dailyUsage: DailyUsageSnapshot? = null,
+            mindfulPlacement: MindfulCardPlacement = MindfulCardPlacement.BELOW_FAVORITES,
         ): List<HomeListEntry> {
-            val capacity = if (isBrowsingAllApps) visibleApps.size + favorites.size + 32 else favorites.size + 3
+            val capacity = if (isBrowsingAllApps) visibleApps.size + favorites.size + 36 else favorites.size + 4
             val entries = ArrayList<HomeListEntry>(capacity)
 
             if (showClock) {
@@ -549,6 +692,10 @@ class LauncherViewModel(
                 entries.add(HomeListEntry.EmptyFavoritesCard)
             } else {
                 entries.add(HomeListEntry.EmptyFavoritesInline)
+            }
+
+            if (dailyUsage != null && mindfulPlacement == MindfulCardPlacement.BELOW_FAVORITES) {
+                entries.add(HomeListEntry.MindfulUsage(dailyUsage))
             }
 
             if (isBrowsingAllApps) {
@@ -568,6 +715,9 @@ class LauncherViewModel(
                 }
                 entries.add(HomeListEntry.SolisHeader)
                 entries.add(HomeListEntry.SolisEntry)
+                if (dailyUsage != null && mindfulPlacement == MindfulCardPlacement.SOLIS_SECTION) {
+                    entries.add(HomeListEntry.MindfulUsage(dailyUsage))
+                }
             } else {
                 entries.add(HomeListEntry.BottomSpacer)
             }

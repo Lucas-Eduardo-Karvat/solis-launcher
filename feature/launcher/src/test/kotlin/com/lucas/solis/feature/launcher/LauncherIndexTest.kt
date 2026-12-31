@@ -4,10 +4,13 @@ import androidx.compose.ui.unit.dp
 import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.AppUsageEntry
+import com.lucas.solis.core.model.DailyUsageSnapshot
 import com.lucas.solis.core.model.IconVisualStyle
 import com.lucas.solis.core.model.LauncherFont
 import com.lucas.solis.core.model.LauncherPreferences
 import com.lucas.solis.core.model.LauncherStylePreset
+import com.lucas.solis.core.model.MindfulCardPlacement
 import com.lucas.solis.core.model.WallpaperStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -245,5 +248,53 @@ class LauncherIndexTest {
         val accentMatched = LauncherViewModel.rankSearchResults(apps, "relogio", counts)
         assertEquals(1, accentMatched.size)
         assertEquals("pkg.relogio", accentMatched[0].packageName)
+    }
+
+    @Test
+    fun `buildAlphabetIndex stays aligned when MindfulUsage card sits below favorites or in Solis section`() {
+        val apps = listOf(
+            AppInfo("pkg.a1", "Act", "Alpha"),
+            AppInfo("pkg.c1", "Act", "Calendar"),
+        )
+        val favs = listOf(AppInfo("pkg.f1", "Act", "Fav1"))
+        val usage = DailyUsageSnapshot(
+            totalMillis = 3_600_000L,
+            formattedTotal = "1h",
+            topApps = listOf(AppUsageEntry("pkg.a1", "Alpha", 3_600_000L, "1h", 1f)),
+        )
+
+        val (_, belowIdx) = LauncherViewModel.buildAlphabetIndex(
+            visibleApps = apps,
+            favoritesCount = favs.size,
+            showClock = true,
+            hasUsageCardBelowFavorites = true,
+        )
+        val belowEntries = LauncherViewModel.buildHomeEntries(
+            favorites = favs,
+            visibleApps = apps,
+            showClock = true,
+            isBrowsingAllApps = true,
+            dailyUsage = usage,
+            mindfulPlacement = MindfulCardPlacement.BELOW_FAVORITES,
+        )
+        assertEquals("header_A", belowEntries[belowIdx['A']!!].key)
+        assertEquals(HomeListEntry.SolisHeader, belowEntries[belowIdx[SOLIS_SUN]!!])
+
+        val (_, solisIdx) = LauncherViewModel.buildAlphabetIndex(
+            visibleApps = apps,
+            favoritesCount = favs.size,
+            showClock = true,
+            hasUsageCardBelowFavorites = false,
+        )
+        val solisEntries = LauncherViewModel.buildHomeEntries(
+            favorites = favs,
+            visibleApps = apps,
+            showClock = true,
+            isBrowsingAllApps = true,
+            dailyUsage = usage,
+            mindfulPlacement = MindfulCardPlacement.SOLIS_SECTION,
+        )
+        assertEquals("header_A", solisEntries[solisIdx['A']!!].key)
+        assertEquals(HomeListEntry.SolisHeader, solisEntries[solisIdx[SOLIS_SUN]!!])
     }
 }
