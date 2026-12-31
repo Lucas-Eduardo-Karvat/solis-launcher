@@ -6,6 +6,7 @@ import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
 import com.lucas.solis.core.model.AppUsageEntry
 import com.lucas.solis.core.model.DailyUsageSnapshot
+import com.lucas.solis.core.model.FavoriteFolder
 import com.lucas.solis.core.model.IconVisualStyle
 import com.lucas.solis.core.model.LauncherFont
 import com.lucas.solis.core.model.LauncherPreferences
@@ -296,5 +297,30 @@ class LauncherIndexTest {
         )
         assertEquals("header_A", solisEntries[solisIdx['A']!!].key)
         assertEquals(HomeListEntry.SolisHeader, solisEntries[solisIdx[SOLIS_SUN]!!])
+    }
+
+    @Test
+    fun `buildAlphabetIndex accounts for favorite folders alongside pinned apps`() {
+        val apps = listOf(
+            AppInfo("pkg.a1", "Act", "Alpha"),
+            AppInfo("pkg.b1", "Act", "Bank"),
+        )
+        val folder = FavoriteFolder("f1", "Bancos", listOf("pkg.b1"))
+        val favs = listOf(AppInfo("pkg.a1", "Act", "Alpha"))
+        val (_, indexMap) = LauncherViewModel.buildAlphabetIndex(
+            visibleApps = apps,
+            favoritesCount = 1 + favs.size,
+            showClock = true,
+        )
+        val entries = LauncherViewModel.buildHomeEntries(
+            favorites = favs,
+            folders = listOf(folder to listOf(apps[1])),
+            visibleApps = apps,
+            showClock = true,
+            isBrowsingAllApps = true,
+        )
+        assertEquals("folder_f1", entries[2].key)
+        assertEquals("header_A", entries[indexMap['A']!!].key)
+        assertEquals(HomeListEntry.SolisHeader, entries[indexMap[SOLIS_SUN]!!])
     }
 }

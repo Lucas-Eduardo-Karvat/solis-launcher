@@ -75,6 +75,8 @@ class MainActivity : ComponentActivity() {
                 // Intercept Back so pressing Back on the home screen closes overlays or returns to true top.
                 BackHandler {
                     when {
+                        uiState.pendingMindfulPauseApp != null -> launcherViewModel.dismissMindfulPause()
+                        uiState.openFolder != null -> launcherViewModel.dismissFolder()
                         uiState.selectedAppForMenu != null -> launcherViewModel.dismissAppMenu()
                         uiState.isSettingsOpen -> launcherViewModel.setSettingsOpen(false)
                         uiState.isSearching -> launcherViewModel.onSearchToggle(false)

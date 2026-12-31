@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.lucas.solis.core.model.AppInfo
 import com.lucas.solis.core.model.AppShortcutInfo
 import com.lucas.solis.core.model.DailyUsageSnapshot
+import com.lucas.solis.core.model.FavoriteFolder
 import com.lucas.solis.core.model.HomeWidgetSnapshot
 import com.lucas.solis.core.model.LauncherPreferences
 
@@ -70,6 +71,15 @@ sealed interface HomeListEntry {
     }
 
     @Immutable
+    data class FolderRow(
+        val folder: FavoriteFolder,
+        val memberApps: List<AppInfo>,
+    ) : HomeListEntry {
+        override val key: String = "folder_${folder.id}"
+        override val contentType: Int = TYPE_FOLDER_ROW
+    }
+
+    @Immutable
     data class MindfulUsage(
         val snapshot: DailyUsageSnapshot,
     ) : HomeListEntry {
@@ -94,6 +104,7 @@ sealed interface HomeListEntry {
         const val TYPE_SPACER = 8
         const val TYPE_SOLIS_HEADER = 9
         const val TYPE_MINDFUL_USAGE = 12
+        const val TYPE_FOLDER_ROW = 13
     }
 }
 
@@ -119,6 +130,7 @@ data class LauncherUiState(
     val widgets: HomeWidgetSnapshot = HomeWidgetSnapshot(),
     val selectedAppForMenu: AppInfo? = null,
     val selectedAppShortcuts: List<AppShortcutInfo> = emptyList(),
+    val openFolder: Pair<FavoriteFolder, List<AppInfo>>? = null,
     val pendingMindfulPauseApp: AppInfo? = null,
     val isSettingsOpen: Boolean = false,
     val isLoading: Boolean = true,

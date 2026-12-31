@@ -41,10 +41,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -55,6 +60,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -103,6 +109,7 @@ import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.FavoriteFolder
 import com.lucas.solis.core.model.GeocodedCity
 import com.lucas.solis.core.model.HomeWidgetSnapshot
 import com.lucas.solis.core.model.IconSizeScale
@@ -191,6 +198,10 @@ fun SolisSettingsScreen(
     onListDensityChange: (ListDensity) -> Unit,
     onToggleFavorite: (AppInfo) -> Unit,
     onMoveFavorite: (AppInfo, Boolean) -> Unit,
+    onSaveFolder: (FavoriteFolder) -> Unit,
+    onDeleteFolder: (String) -> Unit,
+    onExportBackupJson: () -> String,
+    onImportBackupJson: suspend (String) -> Boolean,
     onUnhideApp: (AppInfo) -> Unit,
     onResetToDefaults: () -> Unit,
     onBack: () -> Unit,
@@ -251,10 +262,13 @@ fun SolisSettingsScreen(
                 StudioTab.FAVORITES -> FavoritesManagerTab(
                     allApps = allApps,
                     favorites = favorites,
+                    folders = preferences.favoriteFolders,
                     hiddenApps = hiddenApps,
                     iconStyle = preferences.iconStyle,
                     onToggleFavorite = onToggleFavorite,
                     onMoveFavorite = onMoveFavorite,
+                    onSaveFolder = onSaveFolder,
+                    onDeleteFolder = onDeleteFolder,
                     onUnhideApp = onUnhideApp,
                 )
 
@@ -293,6 +307,8 @@ fun SolisSettingsScreen(
                     onShowSearchIconChange = onShowSearchIconChange,
                     onListAlignmentChange = onListAlignmentChange,
                     onListDensityChange = onListDensityChange,
+                    onExportBackupJson = onExportBackupJson,
+                    onImportBackupJson = onImportBackupJson,
                     onRequestReset = { showResetConfirm = true },
                 )
             }
@@ -709,15 +725,20 @@ private fun PhoneMockupSlide(
 private fun FavoritesManagerTab(
     allApps: List<AppInfo>,
     favorites: List<AppInfo>,
+    folders: List<FavoriteFolder>,
     hiddenApps: List<AppInfo>,
     iconStyle: IconVisualStyle,
     onToggleFavorite: (AppInfo) -> Unit,
     onMoveFavorite: (AppInfo, Boolean) -> Unit,
+    onSaveFolder: (FavoriteFolder) -> Unit,
+    onDeleteFolder: (String) -> Unit,
     onUnhideApp: (AppInfo) -> Unit,
 ) {
     val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
     val haptics = LocalHapticFeedback.current
     var query by remember { mutableStateOf("") }
+    var editingFolder by remember { mutableStateOf<FavoriteFolder?>(null) }
+    var creatingNewFolder by remember { mutableStateOf(false) }
 
     val favoritePackages = remember(favorites) { favorites.mapTo(HashSet()) { it.preferenceKey } }
     val trimmed = query.trim()
@@ -788,6 +809,97 @@ private fun FavoritesManagerTab(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (trimmed.isEmpty()) {
+                item(key = "folders_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionLabel(
+                            text = "PASTAS NA TELA INICIAL (${folders.size})",
+                            modifier = Modifier.weight(1f),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(StudioColors.Accent.copy(alpha = 0.16f))
+                                .clickable { creatingNewFolder = true }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CreateNewFolder,
+                                contentDescription = null,
+                                tint = StudioColors.Accent,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Nova pasta",
+                                fontFamily = studioFont,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = StudioColors.Accent,
+                            )
+                        }
+                    }
+                }
+
+                items(folders, key = { "studio_folder_${it.id}" }) { folder ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(StudioColors.Surface)
+                            .clickable { editingFolder = folder }
+                            .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Folder,
+                            contentDescription = null,
+                            tint = StudioColors.Accent,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = folder.name,
+                                fontFamily = studioFont,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = StudioColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${folder.memberKeys.size} apps • toque para editar",
+                                fontFamily = studioFont,
+                                fontSize = 11.5.sp,
+                                color = StudioColors.TextSecondary,
+                            )
+                        }
+                        IconButton(
+                            onClick = { onDeleteFolder(folder.id) },
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Excluir pasta",
+                                tint = StudioColors.Danger,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    }
+                }
+
+                item(key = "folders_spacer") {
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+            }
+
             item(key = "fav_header") {
                 SectionLabel("FAVORITOS NA TELA INICIAL (${favorites.size})")
             }
@@ -989,6 +1101,164 @@ private fun FavoritesManagerTab(
             }
         }
     }
+
+    val folderBeingEdited = editingFolder ?: if (creatingNewFolder) {
+        FavoriteFolder(
+            id = "folder_${System.currentTimeMillis()}",
+            name = "",
+            memberKeys = emptyList(),
+        )
+    } else {
+        null
+    }
+
+    if (folderBeingEdited != null) {
+        FolderEditorDialog(
+            initial = folderBeingEdited,
+            allApps = allApps,
+            iconStyle = effectiveIconStyle,
+            onSave = { updated ->
+                onSaveFolder(updated)
+                editingFolder = null
+                creatingNewFolder = false
+            },
+            onDismiss = {
+                editingFolder = null
+                creatingNewFolder = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun FolderEditorDialog(
+    initial: FavoriteFolder,
+    allApps: List<AppInfo>,
+    iconStyle: IconVisualStyle,
+    onSave: (FavoriteFolder) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
+    var name by remember(initial) { mutableStateOf(initial.name) }
+    var selectedKeys by remember(initial) { mutableStateOf(initial.memberKeys.toSet()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = StudioColors.Surface,
+        titleContentColor = StudioColors.TextPrimary,
+        title = {
+            Text(
+                text = if (initial.name.isBlank()) "Nova pasta nos favoritos" else "Editar pasta",
+                fontFamily = studioFont,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    placeholder = { Text("Nome da pasta (ex: Bancos)", color = StudioColors.TextSecondary) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = StudioColors.Bg,
+                        unfocusedContainerColor = StudioColors.Bg,
+                        focusedBorderColor = StudioColors.Accent,
+                        unfocusedBorderColor = StudioColors.Border,
+                        focusedTextColor = StudioColors.TextPrimary,
+                        unfocusedTextColor = StudioColors.TextPrimary,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = "Escolha os apps (${selectedKeys.size} selecionados):",
+                    fontFamily = studioFont,
+                    fontSize = 12.sp,
+                    color = StudioColors.TextSecondary,
+                )
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(230.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(StudioColors.Bg)
+                        .border(0.75.dp, StudioColors.Border, RoundedCornerShape(12.dp)),
+                    contentPadding = PaddingValues(6.dp),
+                ) {
+                    items(allApps, key = { "fpick_${it.componentKey}" }) { app ->
+                        val checked = app.preferenceKey in selectedKeys
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    selectedKeys = if (checked) {
+                                        selectedKeys - app.preferenceKey
+                                    } else {
+                                        selectedKeys + app.preferenceKey
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            StyledAppIcon(
+                                contentDescription = null,
+                                iconStyle = iconStyle,
+                                sizeDp = 24,
+                                packageKey = app.preferenceKey,
+                                label = app.label,
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = app.label,
+                                fontFamily = studioFont,
+                                fontSize = 13.5.sp,
+                                color = StudioColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                imageVector = if (checked) Icons.Rounded.Check else Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = if (checked) StudioColors.Accent else StudioColors.TextSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar", color = StudioColors.TextSecondary)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val orderedMembers = allApps
+                        .map { it.preferenceKey }
+                        .filter { it in selectedKeys }
+                    onSave(
+                        initial.copy(
+                            name = name.trim(),
+                            memberKeys = orderedMembers,
+                        ),
+                    )
+                },
+                enabled = name.trim().isNotEmpty() && selectedKeys.isNotEmpty(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = StudioColors.Accent,
+                    contentColor = StudioColors.OnAccent,
+                ),
+            ) {
+                Text("Salvar")
+            }
+        },
+    )
 }
 
 // =================================================================================================
@@ -1298,11 +1568,42 @@ private fun SettingsStudioTab(
     onShowSearchIconChange: (Boolean) -> Unit,
     onListAlignmentChange: (ListAlignment) -> Unit,
     onListDensityChange: (ListDensity) -> Unit,
+    onExportBackupJson: () -> String,
+    onImportBackupJson: suspend (String) -> Boolean,
     onRequestReset: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
     var showCityPicker by remember { mutableStateOf(false) }
+    var backupStatusMessage by remember { mutableStateOf<String?>(null) }
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            val saved = runCatching {
+                val json = onExportBackupJson()
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                }
+                true
+            }.getOrDefault(false)
+            backupStatusMessage = if (saved) "Backup exportado com sucesso!" else "Falha ao exportar backup."
+        }
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val raw = runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+                val ok = raw != null && onImportBackupJson(raw)
+                backupStatusMessage = if (ok) "Backup restaurado com sucesso!" else "Arquivo de backup inválido."
+            }
+        }
+    }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -1623,10 +1924,10 @@ private fun SettingsStudioTab(
             }
         }
 
-        // System
+        // System & Backup
         item(key = "settings_system") {
             Column {
-                SectionLabel("SISTEMA")
+                SectionLabel("SISTEMA & BACKUP")
                 CleanGroupBox {
                     CleanActionRow(
                         icon = Icons.Rounded.Home,
@@ -1639,6 +1940,29 @@ private fun SettingsStudioTab(
                             runCatching { context.startActivity(intent) }
                         },
                     )
+                    GroupDivider()
+                    CleanActionRow(
+                        icon = Icons.Rounded.Upload,
+                        title = "Exportar backup (.json)",
+                        tint = StudioColors.Accent,
+                        onClick = { exportBackupLauncher.launch("solis-launcher-backup.json") },
+                    )
+                    GroupDivider()
+                    CleanActionRow(
+                        icon = Icons.Rounded.Download,
+                        title = "Restaurar backup (.json)",
+                        tint = StudioColors.Success,
+                        onClick = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
+                    )
+                    if (backupStatusMessage != null) {
+                        Text(
+                            text = backupStatusMessage.orEmpty(),
+                            fontFamily = studioFont,
+                            fontSize = 12.sp,
+                            color = StudioColors.Accent,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
+                    }
                     GroupDivider()
                     CleanActionRow(
                         icon = Icons.Rounded.RestartAlt,

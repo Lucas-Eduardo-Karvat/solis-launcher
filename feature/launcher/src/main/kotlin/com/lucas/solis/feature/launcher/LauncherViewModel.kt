@@ -11,6 +11,7 @@ import com.lucas.solis.core.model.AppInfo
 import com.lucas.solis.core.model.AppShortcutInfo
 import com.lucas.solis.core.model.CalendarEventInfo
 import com.lucas.solis.core.model.DailyUsageSnapshot
+import com.lucas.solis.core.model.FavoriteFolder
 import com.lucas.solis.core.model.GeocodedCity
 import com.lucas.solis.core.model.HomeWidgetSnapshot
 import com.lucas.solis.core.model.IconSizeScale
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
 
@@ -55,6 +57,7 @@ class LauncherViewModel(
     private val homeResetTick = MutableStateFlow(0)
     private val selectedAppForMenu = MutableStateFlow<AppInfo?>(null)
     private val selectedAppShortcuts = MutableStateFlow<List<AppShortcutInfo>>(emptyList())
+    private val openFolderId = MutableStateFlow<String?>(null)
     private val pendingMindfulPauseApp = MutableStateFlow<AppInfo?>(null)
     private val isSettingsOpen = MutableStateFlow(false)
     private val weatherState = MutableStateFlow<WeatherInfo?>(null)
@@ -133,12 +136,13 @@ class LauncherViewModel(
         isBrowsingAllApps,
         selectedAppForMenu,
         selectedAppShortcuts,
+        openFolderId,
         pendingMindfulPauseApp,
         isSettingsOpen,
         homeResetTick,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
-        val allApps = values[0] as List<AppInfo>
+        val rawAllApps = values[0] as List<AppInfo>
         val prefs = values[1] as LauncherPreferences
         val widgets = values[2] as HomeWidgetSnapshot
         val query = values[3] as String
@@ -147,14 +151,43 @@ class LauncherViewModel(
         val selectedApp = values[6] as AppInfo?
         @Suppress("UNCHECKED_CAST")
         val shortcuts = values[7] as List<AppShortcutInfo>
-        val pauseApp = values[8] as AppInfo?
-        val settingsOpen = values[9] as Boolean
-        val resetTick = values[10] as Int
+        val activeFolderId = values[8] as String?
+        val pauseApp = values[9] as AppInfo?
+        val settingsOpen = values[10] as Boolean
+        val resetTick = values[11] as Int
+
+        val allApps = if (prefs.customAppLabels.isEmpty()) {
+            rawAllApps
+        } else {
+            val collator = Collator.getInstance(Locale.getDefault()).apply {
+                strength = Collator.PRIMARY
+            }
+            rawAllApps
+                .map { app ->
+                    val custom = prefs.customAppLabels[app.preferenceKey]
+                    if (custom != null) {
+                        app.copy(
+                            label = custom,
+                            indexLetter = AppInfo.computeIndexLetter(custom),
+                        )
+                    } else {
+                        app
+                    }
+                }
+                .sortedWith { a, b -> collator.compare(a.label, b.label) }
+        }
 
         latestInstalledLabels = allApps.associate { it.packageName to it.label }
 
         val appByKey = allApps.associateBy { it.preferenceKey }
         val favorites = prefs.favoritePackages.mapNotNull { appByKey[it] }
+        val resolvedFolders = prefs.favoriteFolders.mapNotNull { folder ->
+            val members = folder.memberKeys.mapNotNull { appByKey[it] }
+            if (members.isNotEmpty()) folder to members else null
+        }
+        val openFolderPair = activeFolderId?.let { id ->
+            resolvedFolders.firstOrNull { it.first.id == id }
+        }
         val hiddenApps = allApps.filter { it.preferenceKey in prefs.hiddenPackages }
         val visibleApps = allApps.filter { it.preferenceKey !in prefs.hiddenPackages }
 
@@ -188,12 +221,13 @@ class LauncherViewModel(
 
         val (letters, letterToIndex) = buildAlphabetIndex(
             visibleApps = visibleApps,
-            favoritesCount = favorites.size,
+            favoritesCount = resolvedFolders.size + favorites.size,
             showClock = prefs.showClock,
             hasUsageCardBelowFavorites = usageBelowFavorites,
         )
         val homeEntries = buildHomeEntries(
             favorites = favorites,
+            folders = resolvedFolders,
             visibleApps = visibleApps,
             showClock = prefs.showClock,
             isBrowsingAllApps = browsingAll,
@@ -219,6 +253,7 @@ class LauncherViewModel(
             widgets = widgets,
             selectedAppForMenu = selectedApp,
             selectedAppShortcuts = shortcuts,
+            openFolder = openFolderPair,
             pendingMindfulPauseApp = pauseApp,
             isSettingsOpen = settingsOpen,
             isLoading = false,
@@ -280,6 +315,7 @@ class LauncherViewModel(
     fun returnToHomeTop() {
         selectedAppForMenu.value = null
         selectedAppShortcuts.value = emptyList()
+        openFolderId.value = null
         pendingMindfulPauseApp.value = null
         isSettingsOpen.value = false
         if (isSearching.value) {
@@ -289,6 +325,37 @@ class LauncherViewModel(
         isBrowsingAllApps.value = false
         homeResetTick.value += 1
     }
+
+    fun openFolder(folderId: String) {
+        openFolderId.value = folderId
+    }
+
+    fun dismissFolder() {
+        openFolderId.value = null
+    }
+
+    fun setCustomAppLabel(app: AppInfo, customLabel: String?) {
+        viewModelScope.launch {
+            repository.setCustomAppLabel(app.preferenceKey, customLabel)
+            selectedAppForMenu.value = null
+            selectedAppShortcuts.value = emptyList()
+        }
+    }
+
+    fun saveFavoriteFolder(folder: FavoriteFolder) {
+        viewModelScope.launch { repository.saveFavoriteFolder(folder) }
+    }
+
+    fun deleteFavoriteFolder(folderId: String) {
+        viewModelScope.launch {
+            if (openFolderId.value == folderId) openFolderId.value = null
+            repository.deleteFavoriteFolder(folderId)
+        }
+    }
+
+    fun exportBackupJson(): String = repository.exportBackupJson(uiState.value.preferences)
+
+    suspend fun importBackupJson(rawJson: String): Boolean = repository.importBackupJson(rawJson)
 
     fun onAppLongClick(app: AppInfo) {
         selectedAppForMenu.value = app
@@ -672,10 +739,15 @@ class LauncherViewModel(
             visibleApps: List<AppInfo>,
             showClock: Boolean,
             isBrowsingAllApps: Boolean,
+            folders: List<Pair<FavoriteFolder, List<AppInfo>>> = emptyList(),
             dailyUsage: DailyUsageSnapshot? = null,
             mindfulPlacement: MindfulCardPlacement = MindfulCardPlacement.BELOW_FAVORITES,
         ): List<HomeListEntry> {
-            val capacity = if (isBrowsingAllApps) visibleApps.size + favorites.size + 36 else favorites.size + 4
+            val capacity = if (isBrowsingAllApps) {
+                visibleApps.size + favorites.size + folders.size + 36
+            } else {
+                favorites.size + folders.size + 4
+            }
             val entries = ArrayList<HomeListEntry>(capacity)
 
             if (showClock) {
@@ -684,7 +756,10 @@ class LauncherViewModel(
             if (isBrowsingAllApps) {
                 entries.add(HomeListEntry.FavoritesHeader)
             }
-            if (favorites.isNotEmpty()) {
+            if (folders.isNotEmpty() || favorites.isNotEmpty()) {
+                for ((folder, members) in folders) {
+                    entries.add(HomeListEntry.FolderRow(folder = folder, memberApps = members))
+                }
                 for (app in favorites) {
                     entries.add(HomeListEntry.AppRow(app = app, key = "fav_${app.componentKey}"))
                 }

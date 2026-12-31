@@ -29,6 +29,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +62,8 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Public
@@ -133,6 +136,7 @@ import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
 import com.lucas.solis.core.model.AppShortcutInfo
 import com.lucas.solis.core.model.DailyUsageSnapshot
+import com.lucas.solis.core.model.FavoriteFolder
 import com.lucas.solis.core.model.IconVisualStyle
 import com.lucas.solis.core.model.ListAlignment
 import com.lucas.solis.core.ui.AppIconCache
@@ -281,6 +285,8 @@ fun LauncherScreen(
         enabled = !state.isSettingsOpen &&
             !state.isSearching &&
             state.selectedAppForMenu == null &&
+            state.openFolder == null &&
+            state.pendingMindfulPauseApp == null &&
             (state.isBrowsingAllApps || isScrolledDown),
     ) {
         viewModel.returnToHomeTop()
@@ -763,6 +769,16 @@ fun LauncherScreen(
                                                 modifier = Modifier.padding(top = 4.dp),
                                             )
 
+                                            is HomeListEntry.FolderRow -> FavoriteFolderRow(
+                                                folder = entry.folder,
+                                                memberApps = entry.memberApps,
+                                                iconStyle = prefs.iconStyle,
+                                                iconSizeDp = prefs.iconSizeScale.sizeDp,
+                                                verticalPadding = rowVerticalPad,
+                                                centered = centeredList,
+                                                onOpenFolder = { viewModel.openFolder(entry.folder.id) },
+                                            )
+
                                             is HomeListEntry.AppRow -> AppListRow(
                                                 app = entry.app,
                                                 iconStyle = prefs.iconStyle,
@@ -771,6 +787,11 @@ fun LauncherScreen(
                                                 centered = centeredList,
                                                 onAppClick = onAppClickRef,
                                                 onAppLongClick = onAppLongClickRef,
+                                                onHorizontalSwipe = if (entry.key.startsWith("fav_")) {
+                                                    { onAppLongClickRef(entry.app) }
+                                                } else {
+                                                    null
+                                                },
                                             )
 
                                             is HomeListEntry.SectionTitle -> SectionHeader(
@@ -910,12 +931,18 @@ fun LauncherScreen(
                 onListDensityChange = viewModel::setListDensity,
                 onToggleFavorite = viewModel::toggleFavorite,
                 onMoveFavorite = viewModel::moveFavorite,
+                onSaveFolder = viewModel::saveFavoriteFolder,
+                onDeleteFolder = viewModel::deleteFavoriteFolder,
+                onExportBackupJson = viewModel::exportBackupJson,
+                onImportBackupJson = viewModel::importBackupJson,
                 onUnhideApp = viewModel::toggleHidden,
                 onResetToDefaults = viewModel::resetCustomizationToDefaults,
                 onBack = { viewModel.setSettingsOpen(false) },
             )
         }
     }
+
+    var appToRename by remember { mutableStateOf<AppInfo?>(null) }
 
     state.selectedAppForMenu?.let { app ->
         val isFav = app.preferenceKey in prefs.favoritePackages
@@ -932,9 +959,46 @@ fun LauncherScreen(
             onToggleFavorite = { viewModel.toggleFavorite(app) },
             onToggleHidden = { viewModel.toggleHidden(app) },
             onToggleMindfulPause = { viewModel.toggleMindfulPause(app) },
+            onRename = {
+                viewModel.dismissAppMenu()
+                appToRename = app
+            },
             onAppInfo = { viewModel.openAppInfo(app) },
             onUninstall = { viewModel.uninstallApp(app) },
             onDismiss = viewModel::dismissAppMenu,
+        )
+    }
+
+    appToRename?.let { target ->
+        RenameAppDialog(
+            app = target,
+            hasCustomLabel = target.preferenceKey in prefs.customAppLabels,
+            onSave = { newLabel ->
+                viewModel.setCustomAppLabel(target, newLabel)
+                appToRename = null
+            },
+            onReset = {
+                viewModel.setCustomAppLabel(target, null)
+                appToRename = null
+            },
+            onDismiss = { appToRename = null },
+        )
+    }
+
+    state.openFolder?.let { (folder, members) ->
+        FolderPopupDialog(
+            folder = folder,
+            memberApps = members,
+            iconStyle = prefs.iconStyle,
+            onAppClick = { app ->
+                viewModel.dismissFolder()
+                viewModel.onAppClick(app)
+            },
+            onAppLongClick = { app ->
+                viewModel.dismissFolder()
+                viewModel.onAppLongClick(app)
+            },
+            onDismiss = viewModel::dismissFolder,
         )
     }
 
@@ -1349,9 +1413,13 @@ private fun AppListRow(
     centered: Boolean,
     onAppClick: (AppInfo) -> Unit,
     onAppLongClick: (AppInfo) -> Unit,
+    onHorizontalSwipe: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalSolisPalette.current
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val swipeThresholdPx = remember(density) { with(density) { 52.dp.toPx() } }
     val textShadow = remember(palette.useTextShadow) {
         if (palette.useTextShadow) {
             Shadow(
@@ -1365,11 +1433,42 @@ private fun AppListRow(
     }
     val clickHandler = remember(app, onAppClick) { { onAppClick(app) } }
     val longClickHandler = remember(app, onAppLongClick) { { onAppLongClick(app) } }
+    val swipeModifier = if (onHorizontalSwipe != null) {
+        Modifier.pointerInput(app.componentKey, onHorizontalSwipe) {
+            var accumulatedDx = 0f
+            var fired = false
+            detectHorizontalDragGestures(
+                onDragStart = {
+                    accumulatedDx = 0f
+                    fired = false
+                },
+                onDragEnd = {
+                    accumulatedDx = 0f
+                    fired = false
+                },
+                onDragCancel = {
+                    accumulatedDx = 0f
+                    fired = false
+                },
+                onHorizontalDrag = { _, dragAmount ->
+                    accumulatedDx += dragAmount
+                    if (!fired && abs(accumulatedDx) >= swipeThresholdPx) {
+                        fired = true
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onHorizontalSwipe()
+                    }
+                },
+            )
+        }
+    } else {
+        Modifier
+    }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
+            .then(swipeModifier)
             .combinedClickable(
                 onClick = clickHandler,
                 onLongClick = longClickHandler,
@@ -1416,6 +1515,7 @@ private fun AppContextBottomSheet(
     onToggleFavorite: () -> Unit,
     onToggleHidden: () -> Unit,
     onToggleMindfulPause: () -> Unit,
+    onRename: () -> Unit,
     onAppInfo: () -> Unit,
     onUninstall: () -> Unit,
     onDismiss: () -> Unit,
@@ -1562,17 +1662,268 @@ private fun AppContextBottomSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            SheetActionTile(
-                icon = Icons.Rounded.DeleteOutline,
-                label = "Desinstalar",
-                tint = Color(0xFFF87171),
-                tileBg = tileBg,
-                tileBorder = tileBorder,
-                onClick = onUninstall,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SheetActionTile(
+                    icon = Icons.Rounded.Edit,
+                    label = "Renomear",
+                    tint = Color(0xFF38BDF8),
+                    tileBg = tileBg,
+                    tileBorder = tileBorder,
+                    onClick = onRename,
+                    modifier = Modifier.weight(1f),
+                )
+                SheetActionTile(
+                    icon = Icons.Rounded.DeleteOutline,
+                    label = "Desinstalar",
+                    tint = Color(0xFFF87171),
+                    tileBg = tileBg,
+                    tileBorder = tileBorder,
+                    onClick = onUninstall,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoriteFolderRow(
+    folder: FavoriteFolder,
+    memberApps: List<AppInfo>,
+    iconStyle: IconVisualStyle,
+    iconSizeDp: Int,
+    verticalPadding: Dp,
+    centered: Boolean,
+    onOpenFolder: () -> Unit,
+) {
+    val palette = LocalSolisPalette.current
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val swipeThresholdPx = remember(density) { with(density) { 52.dp.toPx() } }
+    val textShadow = remember(palette.useTextShadow) {
+        if (palette.useTextShadow) {
+            Shadow(
+                color = Color.Black.copy(alpha = 0.45f),
+                offset = Offset(0f, 1.5f),
+                blurRadius = 6f,
+            )
+        } else {
+            null
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .pointerInput(folder.id) {
+                var dx = 0f
+                var fired = false
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        dx = 0f
+                        fired = false
+                    },
+                    onHorizontalDrag = { _, delta ->
+                        dx += delta
+                        if (!fired && abs(dx) >= swipeThresholdPx) {
+                            fired = true
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenFolder()
+                        }
+                    },
+                )
+            }
+            .clickable(onClick = onOpenFolder)
+            .padding(vertical = verticalPadding, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
+    ) {
+        if (iconStyle != IconVisualStyle.HIDDEN) {
+            val shape = RoundedCornerShape(percent = 34)
+            Box(
+                modifier = Modifier
+                    .size(iconSizeDp.dp)
+                    .clip(shape)
+                    .background(palette.surface.copy(alpha = 0.65f))
+                    .border(0.9.dp, palette.accent.copy(alpha = 0.48f), shape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Folder,
+                    contentDescription = folder.name,
+                    tint = palette.accent,
+                    modifier = Modifier.size((iconSizeDp * 0.56f).dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(15.dp))
+        }
+        Column(modifier = if (centered) Modifier else Modifier.weight(1f)) {
+            Text(
+                text = folder.name,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.Medium,
+                    shadow = textShadow,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${memberApps.size} apps",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 11.5.sp,
+                    color = palette.textSecondary.copy(alpha = 0.80f),
+                ),
+                maxLines = 1,
             )
         }
     }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FolderPopupDialog(
+    folder: FavoriteFolder,
+    memberApps: List<AppInfo>,
+    iconStyle: IconVisualStyle,
+    onAppClick: (AppInfo) -> Unit,
+    onAppLongClick: (AppInfo) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xF0131720),
+        titleContentColor = Color(0xFFF8FAFC),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Folder,
+                    contentDescription = null,
+                    tint = Color(0xFFFFB84D),
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = folder.name,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        text = {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                items(memberApps, key = { "folder_member_${it.componentKey}" }) { app ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .combinedClickable(
+                                onClick = { onAppClick(app) },
+                                onLongClick = { onAppLongClick(app) },
+                            )
+                            .padding(horizontal = 8.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StyledAppIcon(
+                            contentDescription = app.label,
+                            iconStyle = if (iconStyle == IconVisualStyle.HIDDEN) IconVisualStyle.ORIGINAL else iconStyle,
+                            sizeDp = 32,
+                            packageKey = app.preferenceKey,
+                            label = app.label,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = app.label,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFFF8FAFC),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Fechar", color = Color(0xFF94A3B8))
+            }
+        },
+    )
+}
+
+@Composable
+private fun RenameAppDialog(
+    app: AppInfo,
+    hasCustomLabel: Boolean,
+    onSave: (String) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var text by remember(app) { mutableStateOf(app.label) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF131720),
+        titleContentColor = Color(0xFFF8FAFC),
+        title = {
+            Text(
+                text = "Renomear app",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    placeholder = { Text("Novo nome...", color = Color(0xFF94A3B8)) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color(0xFF0A0C10),
+                        unfocusedContainerColor = Color(0xFF0A0C10),
+                        focusedBorderColor = Color(0xFFFFB84D),
+                        unfocusedBorderColor = Color(0xFF202737),
+                        focusedTextColor = Color(0xFFF8FAFC),
+                        unfocusedTextColor = Color(0xFFF8FAFC),
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (hasCustomLabel) {
+                    TextButton(onClick = onReset) {
+                        Text("Restaurar nome original", color = Color(0xFFFFB84D))
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar", color = Color(0xFF94A3B8))
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(text) },
+                enabled = text.trim().isNotEmpty(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFFFB84D),
+                    contentColor = Color(0xFF1F1300),
+                ),
+            ) {
+                Text("Salvar")
+            }
+        },
+    )
 }
 
 /**
