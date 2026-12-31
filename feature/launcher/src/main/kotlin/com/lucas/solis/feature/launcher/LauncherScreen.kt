@@ -198,7 +198,7 @@ private data class AlphabetScrollRequest(
 )
 
 /**
- * Main Niagara-inspired home screen for Solis Launcher:
+ * Main minimalist one-handed home screen for Solis Launcher:
  * - Clean Favorites-only Home at rest (no search buttons).
  * - Slim ★ + A-Z side rail with a wide, full-height invisible touch strip; ★ Favorites sits
  *   seamlessly as the leading section of the continuous alphabet list rather than a separate tab.
@@ -495,6 +495,7 @@ fun LauncherScreen(
         // Edge-to-edge high-res WebP wallpaper background
         SolisWallpaperBackground(
             wallpaperStyle = prefs.wallpaperStyle,
+            customWallpaperVersion = prefs.customWallpaperVersion,
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -860,6 +861,7 @@ fun LauncherScreen(
                 hiddenApps = state.hiddenApps,
                 onApplyPreset = viewModel::applyStylePreset,
                 onWallpaperChange = viewModel::setWallpaperStyle,
+                onCustomWallpaperImported = viewModel::onCustomWallpaperImported,
                 onIconStyleChange = viewModel::setIconStyle,
                 onFontChange = viewModel::setFontStyle,
                 onTextSizeChange = viewModel::setTextSizeScale,

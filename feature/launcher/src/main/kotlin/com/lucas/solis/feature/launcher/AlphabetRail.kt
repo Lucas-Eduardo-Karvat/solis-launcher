@@ -135,7 +135,7 @@ internal fun mapTouchYToAlphabetSymbol(
 
 /**
  * Smooth Gaussian bell-curve wave factor in [0f, 1f] based on vertical distance from
- * [waveCenterYPx], creating a pronounced Niagara-style horizontal arch and scale swell.
+ * [waveCenterYPx], creating a pronounced Solis horizontal arch and scale swell.
  */
 internal fun computeAlphabetWaveFactor(
     itemCenterYPx: Float,

@@ -28,5 +28,6 @@ data class LauncherPreferences(
     val weatherCityName: String = "",
     val weatherLatitude: Double? = null,
     val weatherLongitude: Double? = null,
+    val customWallpaperVersion: Int = 0,
     val appLaunchCounts: Map<String, Int> = emptyMap(),
 )

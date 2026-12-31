@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -116,6 +117,7 @@ import com.lucas.solis.core.model.WallpaperStyle
 import com.lucas.solis.core.ui.LocalSolisPalette
 import com.lucas.solis.core.ui.StyledAppIcon
 import com.lucas.solis.core.ui.WallpaperMiniPreview
+import com.lucas.solis.core.ui.importCustomWallpaperFromUri
 import com.lucas.solis.core.ui.resolveSolisPalette
 import com.lucas.solis.core.ui.toFontFamily
 import kotlinx.coroutines.delay
@@ -160,6 +162,7 @@ fun SolisSettingsScreen(
     hiddenApps: List<AppInfo>,
     onApplyPreset: (LauncherStylePreset) -> Unit,
     onWallpaperChange: (WallpaperStyle) -> Unit,
+    onCustomWallpaperImported: () -> Unit,
     onIconStyleChange: (IconVisualStyle) -> Unit,
     onFontChange: (LauncherFont) -> Unit,
     onTextSizeChange: (TextSizeScale) -> Unit,
@@ -253,6 +256,7 @@ fun SolisSettingsScreen(
                     preferences = preferences,
                     sampleApps = sampleApps,
                     onWallpaperChange = onWallpaperChange,
+                    onCustomWallpaperImported = onCustomWallpaperImported,
                     onIconStyleChange = onIconStyleChange,
                     onFontChange = onFontChange,
                     onTextSizeChange = onTextSizeChange,
@@ -985,15 +989,30 @@ private fun VisualStudioTab(
     preferences: LauncherPreferences,
     sampleApps: List<AppInfo>,
     onWallpaperChange: (WallpaperStyle) -> Unit,
+    onCustomWallpaperImported: () -> Unit,
     onIconStyleChange: (IconVisualStyle) -> Unit,
     onFontChange: (LauncherFont) -> Unit,
     onTextSizeChange: (TextSizeScale) -> Unit,
     onIconSizeChange: (IconSizeScale) -> Unit,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
     val previewIconApps = remember(sampleApps) { sampleApps.take(2) }
     val darkPreviewPalette = remember {
         resolveSolisPalette(LauncherStylePreset.SOLIS_HORIZON, WallpaperStyle.SOLIS_HORIZON)
+    }
+    val galleryPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val imported = importCustomWallpaperFromUri(context, uri)
+                if (imported) {
+                    onCustomWallpaperImported()
+                }
+            }
+        }
     }
 
     LazyColumn(
@@ -1014,7 +1033,17 @@ private fun VisualStudioTab(
                         Column(
                             modifier = Modifier
                                 .width(82.dp)
-                                .clickable { onWallpaperChange(style) },
+                                .clickable {
+                                    if (style == WallpaperStyle.CUSTOM_GALLERY) {
+                                        galleryPicker.launch(
+                                            PickVisualMediaRequest(
+                                                ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                            ),
+                                        )
+                                    } else {
+                                        onWallpaperChange(style)
+                                    }
+                                },
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(
@@ -1030,6 +1059,7 @@ private fun VisualStudioTab(
                             ) {
                                 WallpaperMiniPreview(
                                     wallpaperStyle = style,
+                                    customWallpaperVersion = preferences.customWallpaperVersion,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                                 if (selected) {

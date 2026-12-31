@@ -62,7 +62,7 @@ private fun WeatherConditionType.toIcon(): ImageVector = when (this) {
 }
 
 /**
- * Refined Niagara-style clock, date, and quiet integrated metadata strip (weather + next alarm).
+ * Refined Solis clock, date, and quiet integrated metadata strip (weather + next alarm).
  *
  * Uses Android's native [Intent.ACTION_TIME_TICK] broadcast instead of coroutine `delay()` so
  * the clock stays 100% accurate after deep Doze sleep with zero background polling.

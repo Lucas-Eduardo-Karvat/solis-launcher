@@ -94,17 +94,22 @@ class LauncherIndexTest {
         assertTrue(defaults.showAlphabetBubble)
         assertTrue(defaults.alphabetHapticsEnabled)
 
-        assertEquals(8, LauncherStylePreset.entries.size)
-        assertEquals(8, WallpaperStyle.entries.size)
-        assertEquals(7, IconVisualStyle.entries.size)
+        assertEquals(12, LauncherStylePreset.entries.size)
+        assertEquals(14, WallpaperStyle.entries.size)
+        assertEquals(8, IconVisualStyle.entries.size)
 
         assertEquals(IconVisualStyle.LAWN_LINE, LauncherStylePreset.NATURE.defaultIconStyle)
-        assertEquals(IconVisualStyle.NIAGARA_DOTS, LauncherStylePreset.MINIMAL_BW.defaultIconStyle)
+        assertEquals(IconVisualStyle.SOLIS_DOTS, LauncherStylePreset.MINIMAL_BW.defaultIconStyle)
         assertEquals(IconVisualStyle.SOFT_STICKER, LauncherStylePreset.CARTOON.defaultIconStyle)
         assertEquals(IconVisualStyle.PASTEL_TONAL, LauncherStylePreset.COLORFUL.defaultIconStyle)
         assertEquals(IconVisualStyle.FROSTED_GLASS, LauncherStylePreset.SOLIS_HORIZON.defaultIconStyle)
-        assertEquals(IconVisualStyle.LAWN_LINE, LauncherStylePreset.SOPHISTICATED.defaultIconStyle)
+        assertEquals(IconVisualStyle.SOLIS_GOLD, LauncherStylePreset.SOPHISTICATED.defaultIconStyle)
         assertTrue(LauncherFont.entries.size >= 5)
+
+        // 100% Solis identity: zero third-party launcher branding in presets or styles
+        assertTrue(LauncherStylePreset.entries.none { it.displayName.contains("niagara", ignoreCase = true) })
+        assertTrue(LauncherStylePreset.entries.none { it.subtitle.contains("niagara", ignoreCase = true) })
+        assertTrue(IconVisualStyle.entries.none { it.displayName.contains("niagara", ignoreCase = true) })
     }
 
     @Test

@@ -91,7 +91,7 @@ fun AppIconImage(
 }
 
 /**
- * High-performance Niagara Anycons-inspired app icon renderer powered by open-source
+ * High-performance Solis app icon renderer powered by open-source
  * Lawnicons vector drawables ([LawniconsCatalog]) and off-main-thread [AppIconCache].
  * Zero PackageManager IPC or Bitmap rasterization ever runs on the UI thread.
  */
@@ -135,8 +135,8 @@ fun StyledAppIcon(
             }
         }
 
-        IconVisualStyle.NIAGARA_DOTS -> {
-            // Niagara Launcher signature distraction-free Minimal Dots (async accent via AppIconCache)
+        IconVisualStyle.SOLIS_DOTS -> {
+            // Distraction-free Solis Dots (async accent via AppIconCache)
             val context = LocalContext.current
             var dotColor by remember(packageKey) {
                 mutableStateOf(
@@ -170,6 +170,40 @@ fun StyledAppIcon(
                         .size(dotDiameter)
                         .clip(CircleShape)
                         .background(dotColor),
+                )
+            }
+        }
+
+        IconVisualStyle.SOLIS_GOLD -> {
+            // Warm obsidian squircle with golden accent border and luminous glyph
+            val shape = remember { RoundedCornerShape(percent = 33) }
+            val pad = (sizeDp * 0.21f).dp.coerceAtLeast(3.dp)
+            val ringBrush = remember(palette.accent) {
+                Brush.linearGradient(
+                    colors = listOf(
+                        palette.accent.copy(alpha = 0.78f),
+                        palette.accent.copy(alpha = 0.22f),
+                    ),
+                )
+            }
+            val tintFilter = remember(palette.accent) {
+                ColorFilter.tint(palette.accent, BlendMode.SrcIn)
+            }
+            Box(
+                modifier = modifier
+                    .size(iconSize)
+                    .clip(shape)
+                    .background(Color(0xE612151E))
+                    .border(width = 1.dp, brush = ringBrush, shape = shape)
+                    .padding(pad),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(id = lawnVectorRes),
+                    contentDescription = contentDescription,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                    colorFilter = tintFilter,
                 )
             }
         }
@@ -253,8 +287,8 @@ fun StyledAppIcon(
             val pad = (sizeDp * 0.20f).dp.coerceAtLeast(3.dp)
             val glassTint = if (palette.useDarkText) Color.Black.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.12f)
             val borderBrush = remember(palette.useDarkText) {
-                val edgeStart = if (palette.useDarkText) Color.Black.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.36f)
-                val edgeEnd = if (palette.useDarkText) Color.Black.copy(alpha = 0.04f) else Color.White.copy(alpha = 0.06f)
+                val edgeStart = if (palette.useDarkText) Color.Black.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.44f)
+                val edgeEnd = if (palette.useDarkText) Color.Black.copy(alpha = 0.04f) else Color.White.copy(alpha = 0.08f)
                 Brush.linearGradient(colors = listOf(edgeStart, edgeEnd))
             }
             val tintFilter = remember(palette.iconLineTint) {

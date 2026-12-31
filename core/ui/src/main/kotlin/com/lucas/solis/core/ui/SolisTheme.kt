@@ -84,6 +84,62 @@ fun resolveSolisPalette(
             isCartoon = false,
         )
 
+        LauncherStylePreset.WEBB_COSMOS -> SolisStylePalette(
+            accent = Color(0xFFF5A962),
+            onAccent = Color(0xFF1B1006),
+            textPrimary = Color(0xFFF8FAFC),
+            textSecondary = Color(0xFFC5D2E8),
+            iconLineTint = Color(0xFFFDF5EB),
+            surface = Color(0xEB0B1220),
+            surfaceVariant = Color(0xD9142038),
+            borderColor = Color(0x4DF5A962),
+            useDarkText = false,
+            useTextShadow = true,
+            isCartoon = false,
+        )
+
+        LauncherStylePreset.GREEN_FIELDS -> SolisStylePalette(
+            accent = Color(0xFFA7F3D0),
+            onAccent = Color(0xFF0A241A),
+            textPrimary = Color(0xFFF4FAF6),
+            textSecondary = Color(0xFFC4DDD0),
+            iconLineTint = Color(0xFFF2FAF5),
+            surface = Color(0xEB0F221A),
+            surfaceVariant = Color(0xD9183327),
+            borderColor = Color(0x4D6EE7B7),
+            useDarkText = false,
+            useTextShadow = true,
+            isCartoon = false,
+        )
+
+        LauncherStylePreset.TWILIGHT_OCEAN -> SolisStylePalette(
+            accent = Color(0xFFF9A8D4),
+            onAccent = Color(0xFF280B1C),
+            textPrimary = Color(0xFFFFF8FC),
+            textSecondary = Color(0xFFD8CBE6),
+            iconLineTint = Color(0xFFFFF5FA),
+            surface = Color(0xEB15182B),
+            surfaceVariant = Color(0xD9222642),
+            borderColor = Color(0x4DF9A8D4),
+            useDarkText = false,
+            useTextShadow = true,
+            isCartoon = false,
+        )
+
+        LauncherStylePreset.CONCRETE_MINIMAL -> SolisStylePalette(
+            accent = Color(0xFFE5E7EB),
+            onAccent = Color(0xFF111318),
+            textPrimary = Color(0xFFF9FAFB),
+            textSecondary = Color(0xFFCBD5E1),
+            iconLineTint = Color(0xFFF3F4F6),
+            surface = Color(0xF015181E),
+            surfaceVariant = Color(0xE021262F),
+            borderColor = Color(0x42D1D5DB),
+            useDarkText = false,
+            useTextShadow = true,
+            isCartoon = false,
+        )
+
         LauncherStylePreset.MINIMAL_BW -> SolisStylePalette(
             accent = Color(0xFFFFFFFF),
             onAccent = Color(0xFF000000),

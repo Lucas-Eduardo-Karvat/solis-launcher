@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -57,6 +58,7 @@ class PreferencesDataSource(private val context: Context) {
         val WEATHER_CITY_NAME = stringPreferencesKey("weather_city_name")
         val WEATHER_LATITUDE = doublePreferencesKey("weather_latitude")
         val WEATHER_LONGITUDE = doublePreferencesKey("weather_longitude")
+        val CUSTOM_WALLPAPER_VERSION = intPreferencesKey("custom_wallpaper_version")
         val APP_LAUNCH_COUNTS = stringPreferencesKey("app_launch_counts")
 
         // Legacy v0.1 key kept for seamless migration
@@ -100,6 +102,7 @@ class PreferencesDataSource(private val context: Context) {
         val weatherCityName = prefs[Keys.WEATHER_CITY_NAME].orEmpty()
         val weatherLatitude = prefs[Keys.WEATHER_LATITUDE]
         val weatherLongitude = prefs[Keys.WEATHER_LONGITUDE]
+        val customWallpaperVersion = prefs[Keys.CUSTOM_WALLPAPER_VERSION] ?: 0
         val appLaunchCounts = parseLaunchCounts(prefs[Keys.APP_LAUNCH_COUNTS])
 
         LauncherPreferences(
@@ -127,6 +130,7 @@ class PreferencesDataSource(private val context: Context) {
             weatherCityName = weatherCityName,
             weatherLatitude = weatherLatitude,
             weatherLongitude = weatherLongitude,
+            customWallpaperVersion = customWallpaperVersion,
             appLaunchCounts = appLaunchCounts,
         )
     }
@@ -190,6 +194,13 @@ class PreferencesDataSource(private val context: Context) {
     suspend fun setWallpaperStyle(style: WallpaperStyle) {
         context.solisDataStore.edit { prefs ->
             prefs[Keys.WALLPAPER_STYLE] = style.name
+        }
+    }
+
+    suspend fun bumpCustomWallpaperVersion() {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.WALLPAPER_STYLE] = WallpaperStyle.CUSTOM_GALLERY.name
+            prefs[Keys.CUSTOM_WALLPAPER_VERSION] = (prefs[Keys.CUSTOM_WALLPAPER_VERSION] ?: 0) + 1
         }
     }
 
@@ -385,6 +396,7 @@ class PreferencesDataSource(private val context: Context) {
             return if (legacyShowIcons == false) IconVisualStyle.HIDDEN else fallback
         }
         return when (raw) {
+            "NIAGARA_DOTS" -> IconVisualStyle.SOLIS_DOTS
             "SOFT_NATURE", "MONOCHROME_BW", "INK_OUTLINE", "CHAMPAGNE_LUXE" -> IconVisualStyle.LAWN_LINE
             "VIBRANT_POP" -> IconVisualStyle.PASTEL_TONAL
             "CARTOON_STICKER" -> IconVisualStyle.SOFT_STICKER

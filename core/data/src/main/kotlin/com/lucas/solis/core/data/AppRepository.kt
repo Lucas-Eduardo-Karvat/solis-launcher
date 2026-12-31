@@ -83,6 +83,8 @@ class AppRepository(
 
     suspend fun setWallpaperStyle(style: WallpaperStyle) = preferencesDataSource.setWallpaperStyle(style)
 
+    suspend fun bumpCustomWallpaperVersion() = preferencesDataSource.bumpCustomWallpaperVersion()
+
     suspend fun setFontStyle(font: LauncherFont) = preferencesDataSource.setFontStyle(font)
 
     suspend fun setIconStyle(style: IconVisualStyle) = preferencesDataSource.setIconStyle(style)

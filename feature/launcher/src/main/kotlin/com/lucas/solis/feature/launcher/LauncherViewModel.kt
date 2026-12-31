@@ -318,6 +318,10 @@ class LauncherViewModel(
         viewModelScope.launch { repository.setWallpaperStyle(style) }
     }
 
+    fun onCustomWallpaperImported() {
+        viewModelScope.launch { repository.bumpCustomWallpaperVersion() }
+    }
+
     fun setFontStyle(font: LauncherFont) {
         viewModelScope.launch { repository.setFontStyle(font) }
     }

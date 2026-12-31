@@ -4,7 +4,7 @@ import androidx.annotation.DrawableRes
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Open-source Lawnicons (Apache 2.0) vector icon catalog with Niagara Anycons-style
+ * Open-source Lawnicons (Apache 2.0) vector icon catalog with Solis
  * universal category fallback so 100% of installed apps get cohesive, razor-sharp icons.
  */
 object LawniconsCatalog {
@@ -13,9 +13,12 @@ object LawniconsCatalog {
         "com.lucas.solis" to R.drawable.ic_solis_sun,
         "br.com.bb.android" to R.drawable.ic_lawn_banco_do_brasil_bb,
         "br.com.brainweb.ifood" to R.drawable.ic_lawn_ifood,
+        "br.com.btg.pactual.digital.mobile" to R.drawable.ic_lawn_google_wallet,
         "br.com.gabba.Caixa" to R.drawable.ic_lawn_caixa,
         "br.com.intermedium" to R.drawable.ic_lawn_inter,
+        "br.com.xp.carteira" to R.drawable.ic_lawn_google_wallet,
         "br.gov.meugovbr" to R.drawable.ic_lawn_gov_br,
+        "ch.protonmail.android" to R.drawable.ic_lawn_gmail,
         "com.Slack" to R.drawable.ic_lawn_slack,
         "com.adobe.lrmobile" to R.drawable.ic_lawn_lightroom,
         "com.agilebits.onepassword" to R.drawable.ic_lawn_1password,
@@ -36,15 +39,28 @@ object LawniconsCatalog {
         "com.android.stk" to R.drawable.ic_lawn_sim_toolkit,
         "com.android.vending" to R.drawable.ic_lawn_google_play_store,
         "com.anthropic.claude" to R.drawable.ic_lawn_claude_by_anthropic,
+        "com.azure.authenticator" to R.drawable.ic_lawn_google_authenticator,
         "com.bradesco" to R.drawable.ic_lawn_bradesco,
         "com.brave.browser" to R.drawable.ic_lawn_brave,
+        "com.c6bank.app" to R.drawable.ic_lawn_google_wallet,
         "com.canva.editor" to R.drawable.ic_lawn_canva,
         "com.discord" to R.drawable.ic_lawn_discord,
         "com.disney.disneyplus" to R.drawable.ic_lawn_disney_plus,
         "com.duolingo" to R.drawable.ic_lawn_duolingo,
+        "com.einnovation.temu" to R.drawable.ic_lawn_amazon_shopping,
         "com.facebook.katana" to R.drawable.ic_lawn_facebook,
         "com.facebook.orca" to R.drawable.ic_lawn_messenger,
         "com.github.android" to R.drawable.ic_lawn_github,
+        "com.globo.globotv" to R.drawable.ic_lawn_youtube,
+        "com.hbo.hbonow" to R.drawable.ic_lawn_youtube,
+        "com.wbd.stream" to R.drawable.ic_lawn_youtube,
+        "com.soundcloud.android" to R.drawable.ic_lawn_spotify,
+        "com.ticktick.task" to R.drawable.ic_lawn_todoist,
+        "com.zzkko" to R.drawable.ic_lawn_amazon_shopping,
+        "deezer.android.app" to R.drawable.ic_lawn_spotify,
+        "dev.imranr.obtainium" to R.drawable.ic_lawn_google_play_store,
+        "org.fdroid.fdroid" to R.drawable.ic_lawn_google_play_store,
+        "org.thoughtcrime.securesms" to R.drawable.ic_lawn_google_messages,
         "com.google.android.GoogleCamera" to R.drawable.ic_lawn_generic_camera,
         "com.google.android.apps.authenticator2" to R.drawable.ic_lawn_google_authenticator,
         "com.google.android.apps.bard" to R.drawable.ic_lawn_google_gemini,
