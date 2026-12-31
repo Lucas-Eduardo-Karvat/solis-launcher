@@ -13,6 +13,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AlphabetWaveIntensity
+import com.lucas.solis.core.model.FavoriteFolder
 import com.lucas.solis.core.model.GeocodedCity
 import com.lucas.solis.core.model.IconSizeScale
 import com.lucas.solis.core.model.IconVisualStyle
@@ -64,6 +65,8 @@ class PreferencesDataSource(private val context: Context) {
         val WEATHER_LATITUDE = doublePreferencesKey("weather_latitude")
         val WEATHER_LONGITUDE = doublePreferencesKey("weather_longitude")
         val CUSTOM_WALLPAPER_VERSION = intPreferencesKey("custom_wallpaper_version")
+        val CUSTOM_APP_LABELS = stringPreferencesKey("custom_app_labels")
+        val FAVORITE_FOLDERS_JSON = stringPreferencesKey("favorite_folders_json")
         val APP_LAUNCH_COUNTS = stringPreferencesKey("app_launch_counts")
 
         // Legacy v0.1 key kept for seamless migration
@@ -115,6 +118,8 @@ class PreferencesDataSource(private val context: Context) {
         val weatherLatitude = prefs[Keys.WEATHER_LATITUDE]
         val weatherLongitude = prefs[Keys.WEATHER_LONGITUDE]
         val customWallpaperVersion = prefs[Keys.CUSTOM_WALLPAPER_VERSION] ?: 0
+        val customAppLabels = parseStringMap(prefs[Keys.CUSTOM_APP_LABELS])
+        val favoriteFolders = BackupManager.parseFolders(prefs[Keys.FAVORITE_FOLDERS_JSON])
         val appLaunchCounts = parseLaunchCounts(prefs[Keys.APP_LAUNCH_COUNTS])
 
         LauncherPreferences(
@@ -147,6 +152,8 @@ class PreferencesDataSource(private val context: Context) {
             weatherLatitude = weatherLatitude,
             weatherLongitude = weatherLongitude,
             customWallpaperVersion = customWallpaperVersion,
+            customAppLabels = customAppLabels,
+            favoriteFolders = favoriteFolders,
             appLaunchCounts = appLaunchCounts,
         )
     }
@@ -369,6 +376,84 @@ class PreferencesDataSource(private val context: Context) {
         }
     }
 
+    suspend fun setCustomAppLabel(preferenceKey: String, customLabel: String?) {
+        if (preferenceKey.isBlank()) return
+        context.solisDataStore.edit { prefs ->
+            val current = parseStringMap(prefs[Keys.CUSTOM_APP_LABELS]).toMutableMap()
+            val clean = customLabel?.trim().orEmpty().replace("\n", " ")
+            if (clean.isEmpty()) {
+                current.remove(preferenceKey)
+            } else {
+                current[preferenceKey] = clean
+            }
+            prefs[Keys.CUSTOM_APP_LABELS] = current.entries.joinToString("\n") { "${it.key}=${it.value}" }
+        }
+    }
+
+    suspend fun saveFavoriteFolder(folder: FavoriteFolder) {
+        context.solisDataStore.edit { prefs ->
+            val current = BackupManager.parseFolders(prefs[Keys.FAVORITE_FOLDERS_JSON]).toMutableList()
+            val idx = current.indexOfFirst { it.id == folder.id }
+            if (idx >= 0) {
+                current[idx] = folder
+            } else {
+                current.add(folder)
+            }
+            prefs[Keys.FAVORITE_FOLDERS_JSON] = BackupManager.serializeFolders(current)
+        }
+    }
+
+    suspend fun deleteFavoriteFolder(folderId: String) {
+        context.solisDataStore.edit { prefs ->
+            val current = BackupManager.parseFolders(prefs[Keys.FAVORITE_FOLDERS_JSON])
+                .filterNot { it.id == folderId }
+            prefs[Keys.FAVORITE_FOLDERS_JSON] = BackupManager.serializeFolders(current)
+        }
+    }
+
+    suspend fun restoreFromBackup(restored: LauncherPreferences) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.FAVORITES_ORDERED] = restored.favoritePackages.joinToString("\n")
+            prefs[Keys.HIDDEN_PACKAGES] = restored.hiddenPackages
+            prefs[Keys.STYLE_PRESET] = restored.stylePreset.name
+            prefs[Keys.WALLPAPER_STYLE] = restored.wallpaperStyle.name
+            prefs[Keys.FONT_STYLE] = restored.fontStyle.name
+            prefs[Keys.ICON_STYLE] = restored.iconStyle.name
+            prefs[Keys.ALPHABET_SIDE] = restored.alphabetSide.name
+            prefs[Keys.ALPHABET_ALWAYS_VISIBLE] = restored.alphabetAlwaysVisible
+            prefs[Keys.ALPHABET_FONT_SIZE] = restored.alphabetFontSize.name
+            prefs[Keys.ALPHABET_WAVE_INTENSITY] = restored.alphabetWaveIntensity.name
+            prefs[Keys.SHOW_ALPHABET_BUBBLE] = restored.showAlphabetBubble
+            prefs[Keys.ALPHABET_HAPTICS_ENABLED] = restored.alphabetHapticsEnabled
+            prefs[Keys.SHOW_SEARCH_ICON] = restored.showSearchIcon
+            prefs[Keys.SHOW_CLOCK] = restored.showClock
+            prefs[Keys.SHOW_WIDGETS] = restored.showWidgets
+            prefs[Keys.SHOW_CALENDAR_WIDGET] = restored.showCalendarWidget
+            prefs[Keys.SHOW_MINDFUL_USAGE_CARD] = restored.showMindfulUsageCard
+            prefs[Keys.MINDFUL_CARD_PLACEMENT] = restored.mindfulCardPlacement.name
+            prefs[Keys.MINDFUL_PAUSE_PACKAGES] = restored.mindfulPausePackages
+            prefs[Keys.USE_24H_FORMAT] = restored.use24HourFormat
+            prefs[Keys.LIST_DENSITY] = restored.listDensity.name
+            prefs[Keys.LIST_ALIGNMENT] = restored.listAlignment.name
+            prefs[Keys.TEXT_SIZE_SCALE] = restored.textSizeScale.name
+            prefs[Keys.ICON_SIZE_SCALE] = restored.iconSizeScale.name
+            prefs[Keys.WEATHER_USE_FIXED_LOCATION] = restored.weatherUseFixedLocation
+            prefs[Keys.WEATHER_CITY_NAME] = restored.weatherCityName
+            val lat = restored.weatherLatitude
+            val lon = restored.weatherLongitude
+            if (lat != null && lon != null) {
+                prefs[Keys.WEATHER_LATITUDE] = lat
+                prefs[Keys.WEATHER_LONGITUDE] = lon
+            } else {
+                prefs.remove(Keys.WEATHER_LATITUDE)
+                prefs.remove(Keys.WEATHER_LONGITUDE)
+            }
+            prefs[Keys.CUSTOM_APP_LABELS] = restored.customAppLabels.entries
+                .joinToString("\n") { "${it.key}=${it.value}" }
+            prefs[Keys.FAVORITE_FOLDERS_JSON] = BackupManager.serializeFolders(restored.favoriteFolders)
+        }
+    }
+
     suspend fun incrementAppLaunchCount(packageName: String) {
         if (packageName.isBlank()) return
         context.solisDataStore.edit { prefs ->
@@ -412,6 +497,21 @@ class PreferencesDataSource(private val context: Context) {
             prefs.remove(Keys.WEATHER_LATITUDE)
             prefs.remove(Keys.WEATHER_LONGITUDE)
         }
+    }
+
+    private fun parseStringMap(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val result = LinkedHashMap<String, String>()
+        for (line in raw.split("\n")) {
+            val sep = line.indexOf('=')
+            if (sep <= 0 || sep >= line.lastIndex) continue
+            val k = line.substring(0, sep).trim()
+            val v = line.substring(sep + 1).trim()
+            if (k.isNotEmpty() && v.isNotEmpty()) {
+                result[k] = v
+            }
+        }
+        return result
     }
 
     private fun parseLaunchCounts(raw: String?): Map<String, Int> {

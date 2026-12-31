@@ -52,3 +52,12 @@ data class AppShortcutInfo(
     val label: String,
     val userSerialNumber: Long = 0L,
 )
+
+/**
+ * User-created pop-up folder pinned in the Favorites section of the Home screen.
+ */
+data class FavoriteFolder(
+    val id: String,
+    val name: String,
+    val memberKeys: List<String>,
+)

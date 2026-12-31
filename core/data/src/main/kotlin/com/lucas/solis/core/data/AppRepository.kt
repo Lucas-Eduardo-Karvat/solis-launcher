@@ -7,6 +7,7 @@ import com.lucas.solis.core.model.AppInfo
 import com.lucas.solis.core.model.AppShortcutInfo
 import com.lucas.solis.core.model.CalendarEventInfo
 import com.lucas.solis.core.model.DailyUsageSnapshot
+import com.lucas.solis.core.model.FavoriteFolder
 import com.lucas.solis.core.model.GeocodedCity
 import com.lucas.solis.core.model.IconSizeScale
 import com.lucas.solis.core.model.IconVisualStyle
@@ -166,6 +167,23 @@ class AppRepository(
 
     suspend fun incrementAppLaunchCount(packageName: String) =
         preferencesDataSource.incrementAppLaunchCount(packageName)
+
+    suspend fun setCustomAppLabel(preferenceKey: String, customLabel: String?) =
+        preferencesDataSource.setCustomAppLabel(preferenceKey, customLabel)
+
+    suspend fun saveFavoriteFolder(folder: FavoriteFolder) =
+        preferencesDataSource.saveFavoriteFolder(folder)
+
+    suspend fun deleteFavoriteFolder(folderId: String) =
+        preferencesDataSource.deleteFavoriteFolder(folderId)
+
+    fun exportBackupJson(prefs: LauncherPreferences): String = BackupManager.exportToJson(prefs)
+
+    suspend fun importBackupJson(rawJson: String): Boolean {
+        val parsed = BackupManager.importFromJson(rawJson) ?: return false
+        preferencesDataSource.restoreFromBackup(parsed)
+        return true
+    }
 
     suspend fun resetCustomizationToDefaults() = preferencesDataSource.resetCustomizationToDefaults()
 }

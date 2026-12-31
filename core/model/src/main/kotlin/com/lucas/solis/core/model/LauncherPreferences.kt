@@ -33,5 +33,7 @@ data class LauncherPreferences(
     val weatherLatitude: Double? = null,
     val weatherLongitude: Double? = null,
     val customWallpaperVersion: Int = 0,
+    val customAppLabels: Map<String, String> = emptyMap(),
+    val favoriteFolders: List<FavoriteFolder> = emptyList(),
     val appLaunchCounts: Map<String, Int> = emptyMap(),
 )
