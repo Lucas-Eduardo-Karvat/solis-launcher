@@ -1,0 +1,289 @@
+================================================================================
+PROMPT MESTRE — ROADMAP DE EVOLUÇÃO DO SOLIS LAUNCHER (v0.9.0 → v0.13.0)
+================================================================================
+
+Você é o engenheiro Android sênior (Kotlin + Jetpack Compose) responsável por
+evoluir o **Solis Launcher** (`com.lucas.solis`), localizado em:
+`/home/lucas/solis-launcher`
+
+Repositório GitHub público: `https://github.com/Lucas-Eduardo-Karvat/solis-launcher`
+Última versão publicada: `v0.8.0` (`versionCode = 10`)
+
+--------------------------------------------------------------------------------
+1. CONTEXTO ATUAL DA ARQUITETURA (v0.8.0)
+--------------------------------------------------------------------------------
+Estrutura Gradle multimódulo:
+- `:app`              -> `MainActivity` (CATEGORY_HOME, onNewIntent, BackHandler,
+                         barras adaptativas), `SolisApplication`
+- `:core:model`       -> Modelos puros Kotlin (`AppInfo`, `StyleModels`,
+                         `LauncherPreferences`, `HomeWidgetModels`)
+- `:core:data`        -> `InstalledAppsDataSource`, `PackageChangeMonitor`,
+                         `PreferencesDataSource` (DataStore), `WeatherDataSource`
+                         (Open-Meteo), `NextAlarmDataSource` (`AlarmManager`),
+                         `AppRepository`
+- `:core:ui`          -> `SolisTheme`, `SolisClockHeader` (`ACTION_TIME_TICK`),
+                         `AppIconCache` (`LruCache` 8MB off-thread),
+                         `AppIconImage`, `LawniconsCatalog` (106+ vetores),
+                         `SolisWallpapers` (`.webp` `RGB_565` + miniaturas 1/4)
+- `:feature:launcher` -> `LauncherViewModel`, `LauncherUiState` (`HomeListEntry`),
+                         `LauncherScreen` (lista única + ancoragem central +
+                         puxada elástica sem botão), `AlphabetRail` (`Canvas`
+                         120 FPS `★ A–Z ☀`), `SolisSettingsScreen` (Solis Studio
+                         com 4 abas: Estilos, Favoritos, Visual, Ajustes)
+
+Ambiente local Linux:
+- `JAVA_HOME="/home/lucas/Android/jdk-17"`
+- `ANDROID_HOME="/home/lucas/Android/Sdk"`
+- Emulador AVD: `SolisPixel`
+- Keystore oficial de Release: `/home/lucas/.android/solis-release.jks`
+  (alias `solis-release`, senha em `/home/lucas/.android/solis-release.pass`)
+- Auto-update no celular via **Obtainium** apontando para GitHub Releases (`v*`).
+
+--------------------------------------------------------------------------------
+2. PRINCÍPIOS INEGOCIÁVEIS DO PROJETO
+--------------------------------------------------------------------------------
+1. **Idioma da UI:** Português (Brasil) claro, natural e sem poluição visual.
+2. **Identidade 100% Solis:** NÃO usar nomes, referências ou presets chamados
+   "Niagara" na interface ou catálogo de estilos (remover qualquer vestígio na
+   v0.10.0).
+3. **Performance 120 FPS:** zero trabalho pesado ou decodificação de imagens na
+   UI thread; `AlphabetRail` permanece em `Canvas` único (`drawWithCache` +
+   `withFrameNanos`); animações de rolagem/gestos na GPU (`graphicsLayer`).
+4. **Ergonomia One-Hand & Home Limpa:** sem botão flutuante de busca (busca
+   abre via puxada elástica *stretch-and-release*); lista ancora no centro ao
+   selecionar letra; `★` abre Favoritos no topo e `☀` salta para `☀ SOLIS`.
+5. **Resiliência & Privacidade:** todas as permissões extras (calendário, uso de
+   apps, notificações, localização) são opcionais, 100% locais e com fallback
+   silencioso (nunca quebram a tela nem o build).
+6. **Entrega Padrão por Versão:** atualizar/criar testes unitários → rodar
+   `./gradlew testDebugUnitTest assembleRelease --no-daemon` assinado com a
+   keystore oficial → testar visualmente no emulador `SolisPixel` com
+   screenshots e `adb logcat` limpo → atualizar `README.md` e
+   `docs/ARCHITECTURE.md` → commits granulares (Conventional Commits) →
+   tag `vX.Y.Z` → publicar `SolisLauncher-vX.Y.Z.apk` no GitHub Releases para
+   atualização imediata no Obtainium.
+
+================================================================================
+3. PLANO DETALHADO POR VERSÃO (5 ETAPAS)
+================================================================================
+
+--------------------------------------------------------------------------------
+VERSÃO v0.9.0 — FLUIDEZ, BUSCA UNIVERSAL & CLIMA COM LOCALIZAÇÃO FIXA
+--------------------------------------------------------------------------------
+Objetivo: eliminar atritos diários na tela inicial, corrigir cortes secos de
+animação, impedir toques acidentais na barra alfabética e tirar a dependência
+de GPS/permissão contínua do clima.
+
+Tarefas:
+1. **Reduzir área de toque da Barra Alfabética (`ALPHABET_TOUCH_WIDTH`):**
+   - Em `feature/launcher/.../AlphabetRail.kt`, reduzir `ALPHABET_TOUCH_WIDTH`
+     de `80.dp` para `42.dp` (ajustar a margem de exclusão em
+     `LauncherScreen.kt` de acordo) para que toques nos apps próximos à borda
+     direita não disparem o alfabeto por acidente.
+   - Garantir que o desenho visual da onda continue com folga sem ser cortado
+     (`clipToBounds = false` ou desenho estendido apenas visualmente enquanto a
+     zona de `pointerInput` fica restrita à faixa de ~`42.dp` na borda).
+
+2. **Voltar sempre para o topo real + Transições suaves e velozes:**
+   - **Corrigir bug do relógio sumindo ao voltar:** em `LauncherScreen.kt`,
+     atualmente `if (!state.isBrowsingAllApps && mainListState.firstVisibleItemIndex > 0)`
+     ignora o caso em que `firstVisibleItemIndex == 0` mas
+     `firstVisibleItemScrollOffset > 0`.
+     Alterar para checar `(mainListState.firstVisibleItemIndex > 0 ||
+     mainListState.firstVisibleItemScrollOffset > 0)` e resetar sempre para
+     `(0, 0)` com `animateScrollToItem(0, 0)` suave (~200 ms) sempre que voltar
+     para a tela inicial de Favoritos (via Back, Home `onNewIntent`, ou fechando
+     busca), garantindo Relógio + Widgets + Favoritos na ordem real.
+   - **Suavizar "cortes secos" nas transições:** revisar transições entre
+     Home ↔ Busca (`AnimatedVisibility` com `fadeIn/fadeOut` + leve
+     `slideInVertically` de `180–220 ms` com `FastOutSlowInEasing`), Home ↔
+     Solis Studio, e entrada/saída de headers e overlays — tudo veloz, sem
+     animações longas ou pesadas.
+
+3. **Clima com Localização Fixa (API Oficial Open-Meteo, 0% GPS / 0% Bateria):**
+   - Em `:core:model` (`LauncherPreferences` + `HomeWidgetModels`), adicionar
+     campos para localização fixa opcional: `weatherUseFixedLocation: Boolean`,
+     `weatherCityName: String`, `weatherLatitude: Double?`,
+     `weatherLongitude: Double?`.
+   - Em `:core:data` (`PreferencesDataSource` e `WeatherDataSource`), integrar a
+     API oficial e gratuita **Open-Meteo Geocoding**:
+     `https://geocoding-api.open-meteo.com/v1/search?name=<query>&count=6&language=pt&format=json`
+     retornando cidade, estado/país, latitude e longitude.
+   - Quando `weatherUseFixedLocation` estiver ativo com coordenadas salvas,
+     `WeatherDataSource.fetchCurrentWeather()` consulta direto
+     `api.open-meteo.com/v1/forecast` usando a latitude/longitude fixa — **sem
+     precisar de `ACCESS_COARSE_LOCATION` nem acordar GPS**.
+   - Exibir o nome da cidade discretamente no widget ou permitir alternar entre
+     "Cidade fixa (recomendado)" e "Localização do aparelho" em
+     `Solis Studio → Ajustes`.
+
+4. **Busca Universal + Frequência de Uso:**
+   - **Frequência de uso:** registrar um contador leve por `packageName` no
+     DataStore (ou arquivo JSON leve em `filesDir`) a cada `onAppClick`. Na
+     busca (`LauncherViewModel`), ordenar resultados priorizando:
+     (1) match no início do nome + maior frequência de abertura, (2) ordem
+     alfabética.
+   - **Enter abre o 1º resultado:** quando o usuário pressionar a ação
+     Buscar/Done no teclado com resultados visíveis, abrir o primeiro app da
+     lista filtrada (ou Solis Launcher se for o único match).
+   - **Calculadora instantânea:** se a `searchQuery` for uma expressão
+     matemática válida (`+`, `-`, `*`, `/`, `×`, `÷`, `%`, parênteses, decimais),
+     avaliar com parser seguro (sem `eval`/JS) e mostrar um card limpo no topo
+     da busca com `= <resultado>` (tocar copia para o clipboard com feedback).
+   - **Atalho Google / Play Store:** quando a busca tiver texto e não houver
+     match exato (ou no rodapé da lista filtrada), mostrar linhas discretas
+     para *"Buscar '<texto>' na Web"* (`ACTION_WEB_SEARCH` / navegador) e
+     *"Procurar '<texto>' na Play Store"* (`market://search?q=...`).
+
+--------------------------------------------------------------------------------
+VERSÃO v0.10.0 — IDENTIDADE 100% SOLIS, WALLPAPERS CURADOS & ÍCONES
+--------------------------------------------------------------------------------
+Objetivo: consolidar identidade visual própria do Solis Launcher, remover
+qualquer menção a outros launchers, elevar a qualidade dos wallpapers e ícones
+e permitir foto da galeria.
+
+Tarefas:
+1. **Remover referências/nomes "Niagara":**
+   - Em `StyleModels.kt` (`LauncherStylePreset`, `IconVisualStyle`), `README.md`,
+     `docs/` e textos do Solis Studio, substituir "Niagara Classic" / "Niagara
+     Dots" / "Niagara Anycons" por nomes 100% autorais do Solis (ex.: *Solis
+     Pure*, *Solis Dots*, mantendo migração automática de chaves antigas no
+     `PreferencesDataSource` para não quebrar preferências salvas de usuários).
+
+2. **Curadoria e Download de Wallpapers Gratuitos de Alta Qualidade:**
+   - Pesquisar e baixar imagens gratuitas com licença livre/domínio público
+     (Unsplash, Pexels, NASA Image Library / James Webb, Wikimedia Commons CC0)
+     cobrindo **temas variados** — ex.:
+     * Campos verdes / prados minimalistas
+     * Florestas com neblina / montanhas
+     * Oceano / costa minimalista
+     * Espaço profundo / nebulosa (ex.: James Webb / NASA em domínio público)
+     * Arquitetura minimalista / concreto e luz suave
+     * Arte abstrata / gradiente noturno OLED
+   - Critério obrigatório de escolha: formato vertical (`1080×2400`), alta
+     nitidez e **área calma/limpa no topo esquerdo** para leitura perfeita do
+     relógio, widgets e lista de apps.
+   - Converter e otimizar todos em `.webp` dentro de `:core:ui/res/drawable-nodpi/`
+     e atualizar `THIRD_PARTY_NOTICES.md` com os créditos/licenças livres.
+
+3. **Foto da Galeria como Wallpaper:**
+   - Em `Solis Studio → Visual → Wallpaper`, adicionar opção **"Da Galeria"**
+     usando `ActivityResultContracts.PickVisualMedia` (ImageOnly), copiando a
+     imagem redimensionada (`1080×2400` ou proporcional) para o armazenamento
+     interno do app (`filesDir/custom_wallpaper.webp`) para nunca depender de
+     permissão temporária de URI e carregar em `RGB_565` no `WallpaperBitmapCache`.
+
+4. **Novos Modelos Prontos (Estilos) & Expansão de Ícones:**
+   - Criar novos presets completos em `LauncherStylePreset` combinando os novos
+     wallpapers, paletas, fontes e acabamentos no carrossel de slides do Solis
+     Studio.
+   - Expandir `LawniconsCatalog` com mais pacotes populares (bancos BR, apps de
+     transporte, streaming, mensageria, utilitários) e refinar o acabamento visual
+     dos estilos de ícone (*Linear*, *Sticker*, *Cápsula*, *Vidro*).
+
+--------------------------------------------------------------------------------
+VERSÃO v0.11.0 — LAUNCHERAPPS, AGENDA NO CABEÇALHO & USO CONSCIENTE VISUAL
+--------------------------------------------------------------------------------
+Objetivo: modernizar o núcleo do launcher com `LauncherApps`, integrar Agenda
+discreta e lançar o recurso visual de Bem-estar Digital (Uso Consciente).
+
+Tarefas:
+1. **Migração para `LauncherApps` + `UserManager`:**
+   - Evoluir `AppInfo` em `:core:model` para incluir `userSerialNumber: Long`
+     (default `0L`) e atualizar `componentKey` para incluir o perfil, evitando
+     colisão entre app pessoal e app de trabalho/clonado.
+   - Atualizar `InstalledAppsDataSource` para iterar `userManager.userProfiles` e
+     usar `launcherApps.getActivityList(null, userHandle)` e
+     `launcherApps.startMainActivity(...)` / `startAppDetailsActivity(...)`.
+   - Atualizar `AppIconCache` para rasterizar `LauncherActivityInfo.getBadgedIcon()`
+     preservando o selo de Work Profile / Dual App.
+   - Migrar `PackageChangeMonitor` para `LauncherApps.Callback` (tratando
+     adição, remoção, atualização, apps suspensos e mudança de atalhos).
+   - **App Shortcuts no toque longo:** quando o Solis for o launcher padrão e
+     `launcherApps.hasShortcutHostPermission()` for `true`, consultar
+     `launcherApps.getShortcuts(...)` (pinned + dynamic) e exibir até 4 atalhos
+     rápidos dentro do `ModalBottomSheet` ao segurar o ícone (tocou, dispara via
+     `launcherApps.startShortcut(...)`). Fallback silencioso se não for padrão.
+
+2. **Agenda no Cabeçalho (`CalendarContract`):**
+   - Criar `CalendarDataSource` em `:core:data` usando `CalendarContract.Instances`
+     para buscar o **próximo evento de hoje** (título + horário, ou "Dia inteiro"),
+     atualizado no `ON_RESUME` e por `ContentObserver` leve.
+   - Permissão opcional `READ_CALENDAR` ativável em `Solis Studio → Ajustes`,
+     com fallback silencioso quando negada ou sem eventos.
+   - Exibir discretamente abaixo da data em `SolisClockHeader` junto ao Clima e
+     Próximo Alarme.
+
+3. **Uso Consciente Visual (Card Retangular Horizontal com Barrinhas Animadas):**
+   - Criar `UsageStatsDataSource` em `:core:data` usando `UsageStatsManager`
+     (permissão especial `PACKAGE_USAGE_STATS` opt-in com atalho direto para as
+     configurações do Android em `Solis Studio → Ajustes`, fallback silencioso).
+   - Calcular o **tempo total de tela hoje** + **Top 3 apps mais usados hoje**
+     (filtrando o próprio launcher/sistema irrelevante).
+   - Criar componente visual em `:core:ui` / `:feature:launcher`:
+     * **Card retangular horizontal** minimalista e translúcido combinando com a
+       `SolisStylePalette` ativa.
+     * Mostra o total do dia no topo do card + os **3 apps mais usados** com
+       **barrinhas horizontais que crescem/enchem suavemente** (`animateFloatAsState`
+       com curva desacelerada) proporcionais ao tempo de cada app.
+     * Preferência em `Solis Studio` para ativar/ocultar o card e escolher onde
+       exibir (discreto abaixo dos favoritos ou na seção `☀ SOLIS`).
+   - **Pausa Consciente (opcional):** permitir marcar apps que distraem para
+     exibir uma tela/folha rápida de respiração de 2 segundos (*"Abrir mesmo
+     agora?"*) antes de lançar.
+
+--------------------------------------------------------------------------------
+VERSÃO v0.12.0 — ORGANIZAÇÃO PESSOAL (PASTAS, RENOMEAR, SWIPE) & BACKUP JSON
+--------------------------------------------------------------------------------
+Objetivo: dar poder de organização na tela inicial sem perder o minimalismo e
+proteger a configuração do usuário com backup portátil.
+
+Tarefas:
+1. **Renomear Apps:**
+   - Adicionar opção *"Renomear"* no `ModalBottomSheet` (toque longo) e no
+     gerenciador do Solis Studio, persistindo mapa `componentKey -> customLabel`
+     no DataStore e recalculando `indexLetter` + ordenação alfabética.
+2. **Pastas Pop-up nos Favoritos:**
+   - Permitir criar pastas (ex.: *Bancos*, *Mídia*, *Trabalho*) com nome, ícone
+     e lista ordenada de apps, exibidas na lista de Favoritos.
+   - Ao tocar em uma pasta, abre um **card pop-up flutuante limpo** com os apps
+     da pasta em 1 toque (sem poluir a home).
+3. **Gesto Swipe no Favorito:**
+   - Arrastar horizontalmente sobre um app favorito na tela inicial abre direto
+     sua pasta pop-up ou seus App Shortcuts (feedback tátil sutil).
+4. **Exportar / Importar Backup JSON:**
+   - Em `Solis Studio → Ajustes → Sistema`, botões **Exportar backup (.json)** e
+     **Restaurar backup (.json)** via Storage Access Framework
+     (`CreateDocument` / `OpenDocument`), serializando estilo, favoritos,
+     pastas, nomes personalizados, apps ocultos e ajustes da barra alfabética.
+
+--------------------------------------------------------------------------------
+VERSÃO v0.13.0 — NOTIFICAÇÕES INLINE, MINI-PLAYER DE MÍDIA & ICON PACKS
+--------------------------------------------------------------------------------
+Objetivo: entregar integração avançada em tempo real (sem perder leveza) e
+suporte a pacotes de ícones externos da Play Store.
+
+Tarefas:
+1. **Notificações Inline & Mini-Player de Mídia (`NotificationListenerService`):**
+   - Criar `SolisNotificationListener : NotificationListenerService()` (100%
+     local, opt-in em `Solis Studio → Ajustes` abrindo a permissão do sistema).
+   - **Badges / prévia discreta:** exibir ponto ou contagem discreta ao lado
+     dos apps favoritos com notificações ativas (sem poluição nem texto invasivo).
+   - **Mini-player de mídia:** quando houver sessão de mídia ativa
+     (`MediaSessionManager`), exibir controle minimalista (faixa/artista +
+     tocar/pausar/próxima) integrado abaixo do `SolisClockHeader`.
+2. **Suporte a Pacotes de Ícones Externos (`appfilter.xml`):**
+   - Descobrir icon packs instalados no Android via intents padrão
+     (`org.adw.launcher.THEMES`, `com.novalauncher.THEME`, etc.), parsear
+     `res/xml/appfilter.xml` em `Dispatchers.IO` com cache e exibir os pacotes
+     encontrados dentro de `Solis Studio → Visual → Ícones`.
+
+================================================================================
+4. OBSERVAÇÃO PARA EXECUÇÃO
+================================================================================
+- Executar **uma versão por vez**, validando build, testes, UI real no emulador
+  e publicação no GitHub Releases para o Obtainium antes de iniciar a próxima.
+- Antes de iniciar a `v0.11.0`, confirmar com o usuário se o **Card de Uso
+  Consciente** deve ficar fixo abaixo dos favoritos ou na seção `☀ SOLIS`
+  (ou se ambos devem existir como opção no Studio). eu sou o usuario que escrevi aqui, e devem existir ambos, nao precisa perguntar
+================================================================================

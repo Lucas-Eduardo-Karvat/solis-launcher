@@ -29,8 +29,8 @@ Este documento descreve a organização modular do **Solis Launcher**, as respon
 * **Principais arquivos:**
   * `AppInfo`: representa um app instalável (`packageName`, `activityName`, `label`, `indexLetter`) com normalização Unicode (`Á -> A`, dígitos/símbolos -> `#`).
   * `StyleModels`: define `LauncherStylePreset` (8 suites Niagara-inspired), `WallpaperStyle` (7 wallpapers `.webp` + sistema transparente), `LauncherFont` (5 fontes), `IconVisualStyle` (7 estilos Anycons: `LAWN_LINE`, `NIAGARA_DOTS`, `SOFT_STICKER`, `PASTEL_TONAL`, `FROSTED_GLASS`, `ORIGINAL`, `HIDDEN`), `AlphabetFontSize`, `AlphabetWaveIntensity`, `ListDensity`, `ListAlignment`, `TextSizeScale` e `IconSizeScale`.
-  * `HomeWidgetModels`: define `NextAlarmInfo`, `WeatherInfo`, `WeatherConditionType` e `HomeWidgetSnapshot`.
-  * `LauncherPreferences`: estado completo de personalização (incluindo customização da barra alfabética: tamanho da letra, intensidade da onda, bolha flutuante e vibração).
+  * `HomeWidgetModels`: define `GeocodedCity`, `NextAlarmInfo`, `WeatherInfo`, `WeatherConditionType` e `HomeWidgetSnapshot`.
+  * `LauncherPreferences`: estado completo de personalização (incluindo customização da barra alfabética, localização fixa do clima e contador leve local de frequência de abertura `appLaunchCounts`).
 
 ### `:core:data` (Android Library)
 * **Responsabilidade:** Acesso a dados do sistema Android e persistência local.
@@ -39,7 +39,7 @@ Este documento descreve a organização modular do **Solis Launcher**, as respon
   * `PackageChangeMonitor`: `BroadcastReceiver` reativo (`callbackFlow`) para `ACTION_PACKAGE_ADDED`, `REMOVED`, `CHANGED` e `REPLACED`.
   * `PreferencesDataSource`: persistência reativa com **Jetpack Preferences DataStore**, incluindo `applyStylePreset()` atômico, migração automática de chaves legadas e `resetCustomizationToDefaults()`.
   * `NextAlarmDataSource`: observa o próximo alarme do sistema via `AlarmManager.nextAlarmClock` + `ACTION_NEXT_ALARM_CLOCK_CHANGED` (zero permissões extras, zero polling) e abre o app de relógio no toque.
-  * `WeatherDataSource`: cliente leve Open-Meteo (sem chave de API) usando apenas `ACCESS_COARSE_LOCATION` opcional + `getLastKnownLocation` (zero ativação de GPS) com cache de 45 minutos e fallback silencioso `null`.
+  * `WeatherDataSource`: cliente leve Open-Meteo (sem chave de API) com suporte prioritário a **cidade fixa** via **Open-Meteo Geocoding API** (`searchCities`, 0% GPS / 0% permissão de localização) + fallback opcional por `ACCESS_COARSE_LOCATION` (`getLastKnownLocation`), cache de 45 minutos por coordenada e fallback silencioso `null`.
   * `AppRepository`: fachada única consumida pelas features.
 
 ### `:core:ui` (Android Library + Jetpack Compose)
@@ -57,10 +57,10 @@ Este documento descreve a organização modular do **Solis Launcher**, as respon
 ### `:feature:launcher` (Android Library + Compose + ViewModel)
 * **Responsabilidade:** Experiência Niagara-first da tela inicial e o **Solis Studio**.
 * **Principais arquivos:**
-  * `LauncherUiState` & `LauncherViewModel`: pré-computa fora da UI thread (`flowOn(Dispatchers.Default)`) a lista plana tipada `homeEntries: List<HomeListEntry>` (incluindo `SolisHeader` + `SolisEntry` no fim da lista) e `buildAlphabetIndex(visibleApps, favoritesCount, showClock)` com `★` inicial e `☀` (`SOLIS_SUN`) final; invalida `AppIconCache` automaticamente em eventos de atualização de pacote.
-  * `AlphabetRail`: implementada como um **único nó `Spacer` + `Modifier.drawWithCache`** acelerado por hardware na *thumb zone* assimétrica (`computeThumbZoneSpan`: teto confortável de `92.dp`, margem inferior de `28.dp`, ~62% da altura, centro em 58%, `minSlot = 17.5.dp` sem amontoamento), com `SOLIS_SUN` (`☀`) desenhado nativamente no Canvas, loop único `withFrameNanos`, intensidade de onda e tamanho da fonte configuráveis, abertura vertical das letras vizinhas, anel de foco luminoso, háptica configurável respeitando o sistema e `AlphabetPreviewBubble` opcional.
+  * `LauncherUiState` & `LauncherViewModel`: pré-computa fora da UI thread (`flowOn(Dispatchers.Default)`) a lista plana tipada `homeEntries: List<HomeListEntry>` (incluindo `SolisHeader` + `SolisEntry` no fim da lista), `buildAlphabetIndex` com `★` inicial e `☀` (`SOLIS_SUN`) final, ranking de busca sem acento ponderado por frequência de uso (`rankSearchResults`) e avaliação aritmética segura (`CalculatorEvaluator`); invalida `AppIconCache` automaticamente em eventos de atualização de pacote.
+  * `AlphabetRail`: implementada como um **único nó `Spacer` (`40.dp` de faixa de toque precisa + filtro vertical na *thumb zone*) + `Modifier.drawWithCache`** acelerado por hardware (`computeThumbZoneSpan`: teto confortável de `92.dp`, margem inferior de `28.dp`, ~62% da altura, centro em 58%, `minSlot = 17.5.dp`), com `SOLIS_SUN` (`☀`) desenhado nativamente no Canvas, loop único `withFrameNanos`, intensidade de onda e tamanho da fonte configuráveis, abertura vertical das letras vizinhas, anel de foco luminoso, háptica configurável respeitando o sistema e `AlphabetPreviewBubble` opcional.
   * `LauncherScreen`:
-    * **Lista única contínua (`mainListState`) com ancoragem central:** renderiza `state.homeEntries` por `key` e `contentType`; ao selecionar uma letra (ou `☀`), ancora a seção no centro vertical (`computeCenteredAnchorOffsetPx` = `-36%` da viewport) com `contentPadding` inferior dinâmico (`44%`).
+    * **Lista única contínua (`mainListState`) com ancoragem central e retorno suave ao topo `(0, 0)`:** renderiza `state.homeEntries` por `key` e `contentType`; ao voltar para os Favoritos (Back/Home/Busca), garante reset suave para `(index = 0, offset = 0)` com `Crossfade` rápido (`180 ms`) entre Home e Busca Universal (calculadora com cópia em 1 toque + atalhos Google/Play Store).
     * **Widgets integrados em `SolisClockHeader`:** relógio reativo via `ACTION_TIME_TICK` (sem *drift* em Doze), formatação sensível ao locale/24h, Clima (atualizado no `ON_RESUME` respeitando cache de 45 min) e Próximo Alarme com fallback silencioso.
     * **Gesto elástico limpo *stretch-and-release*:** atualiza `visualStretchPx` diretamente 1:1 no arrasto e rebate com uma única mola ao soltar, lido exclusivamente em `Modifier.graphicsLayer` (0 recomposições).
     * `ModalBottomSheet` ao toque longo e seção dedicada **`☀ SOLIS`** no fim da lista A–Z.

@@ -4,20 +4,25 @@ Um launcher Android minimalista, rápido e com visual profissional inspirado no 
 
 ---
 
-## Funcionalidades (v0.8.0 — Barra Alfabética `★ A–Z ☀`, Solis Studio Limpo & Gerenciador de Favoritos)
+## Funcionalidades (v0.9.0 — Fluidez, Busca Universal & Clima com Cidade Fixa)
 
-* **Tela Inicial Limpa Somente com Favoritos (Zero Botões de Busca):**
-  * Ao abrir o launcher, aparecem apenas o **Relógio/Data**, widgets discretos e seus **apps Favoritos**.
+* **Tela Inicial Limpa Somente com Favoritos + Retorno Suave ao Topo Real:**
+  * Ao abrir o launcher ou apertar **Voltar / Home**, retorna suavemente para `(0, 0)` mantendo o **Relógio/Data**, widgets discretos e seus **apps Favoritos** na ordem real, com transições rápidas (`~180 ms`, sem corte seco).
   * Segurar no relógio ou na área vazia também abre o **Solis Studio** rapidamente.
-* **Barra Alfabética `★` + `A–Z` + `☀` Customizável na *Thumb Zone*:**
-  * Mantém o teto superior confortável (`92.dp`) e se estende um pouco mais para baixo (`~62%` da altura, centro em `58%`) com tipografia menor (`10.sp` padrão) e espaçamento arejado (`minSlot = 17.5.dp`) — zero letras amontoadas.
-  * **Símbolo do Sol (`☀`) no final da lista:** atalho direto na ponta inferior do alfabeto para a seção **`☀ SOLIS`**, onde ficam os apps do ecossistema Solis (*Solis Launcher* e futuros apps Solis).
+* **Barra Alfabética `★` + `A–Z` + `☀` Customizável na *Thumb Zone* (Faixa de Toque Precisa):**
+  * Faixa de toque enxuta (`40.dp` na borda + restrição vertical à zona das letras) para eliminar cliques acidentais ao tocar em apps próximos à lateral, sem cortar a onda visual.
+  * Mantém o teto superior confortável (`92.dp`) e se estende um pouco mais para baixo (`~62%` da altura, centro em `58%`) com tipografia menor (`10.sp` padrão) e espaçamento arejado (`minSlot = 17.5.dp`).
+  * **Símbolo do Sol (`☀`) no final da lista:** atalho direto na ponta inferior do alfabeto para a seção **`☀ SOLIS`**, onde ficam os apps do ecossistema Solis (*Solis Launcher* e futuros apps).
   * **Personalização completa do alfabeto:** lado (Esquerda/Direita), tamanho da letra (`Pequena / Média / Grande`), intensidade da onda (`Sem onda / Suave / Normal / Intensa`), sempre visível, bolha flutuante e vibração tátil.
   * **Onda gaussiana em `Canvas` único (120 FPS, zero recomposições)** + **ancoragem central da lista** para que os primeiros apps de qualquer letra caiam ao alcance do dedão.
-* **Widgets Minimalistas Integrados (Clima & Próximo Alarme com Fallback Resiliente):**
-  * Relógio sincronizado via `ACTION_TIME_TICK` (zero *drift* após Doze, zero polling), formatação de data e alarme sensíveis ao idioma/24h, e **Clima atual** (Open-Meteo + cache 45 min atualizado no `ON_RESUME`, sem acordar GPS) com fallback silencioso.
-* **Pesquisa Elástica Limpa "Esticar e Soltar" (Área Centro-Esquerda):**
-  * Puxe para baixo sobre o relógio e os apps favoritos para sentir apenas a animação elástica pura (*rubber-band*) — a busca + teclado abrem somente ao soltar no limite.
+* **Widgets Minimalistas Integrados (Clima com Cidade Fixa 0% GPS & Próximo Alarme):**
+  * **Clima sem GPS e sem gasto de bateria:** escolha sua cidade fixa em *Solis Studio → Ajustes* usando a API pública oficial **Open-Meteo Geocoding** (sem precisar de permissão de localização, com modo automático mantido como opção).
+  * Relógio sincronizado via `ACTION_TIME_TICK` (zero *drift* após Doze, zero polling), formatação de data e alarme sensíveis ao idioma/24h e fallback silencioso quando indisponível.
+* **Busca Universal + Pesquisa Elástica Limpa "Esticar e Soltar":**
+  * Puxe para baixo sobre o relógio e os apps favoritos para abrir a busca com animação elástica pura (*rubber-band*, sem botão flutuante).
+  * **Ranking inteligente por frequência:** os apps mais abertos sobem para o topo (com busca sem acento) e **Enter** abre direto o 1º resultado.
+  * **Calculadora instantânea integrada:** digite expressões como `180 * 1.15`, `12,5 * 2` ou `200 * 15%` para ver o resultado no topo e copiar em 1 toque.
+  * **Atalhos rápidos:** buscar no **Google** ou procurar na **Play Store** direto da lista de busca.
 * **7 Wallpapers Exclusivos em Alta Resolução (`1080×2400` `.webp`) + Modo Transparente:**
   * Imagens otimizadas em `drawable-nodpi/` (~30–200 KB cada) com *scrim* calibrado para leitura perfeita em qualquer tema.
 * **Motor de Ícones Niagara Anycons + Pacote Open-Source `Lawnicons` Embutido (Apache 2.0):**
