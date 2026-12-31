@@ -14,6 +14,14 @@ enum class WeatherConditionType {
 }
 
 /**
+ * Where the visual Mindful Usage horizontal card should be displayed.
+ */
+enum class MindfulCardPlacement(val displayName: String) {
+    BELOW_FAVORITES("Abaixo dos Favoritos"),
+    SOLIS_SECTION("Seção ☀ SOLIS"),
+}
+
+/**
  * Lightweight snapshot of the next scheduled system alarm.
  */
 data class NextAlarmInfo(
@@ -45,10 +53,43 @@ data class WeatherInfo(
 )
 
 /**
+ * Next upcoming calendar event for today.
+ */
+data class CalendarEventInfo(
+    val title: String,
+    val timeLabel: String,
+    val startMillis: Long,
+)
+
+/**
+ * Usage entry for one of today's top-used applications.
+ */
+data class AppUsageEntry(
+    val packageName: String,
+    val label: String,
+    val usageMillis: Long,
+    val formattedDuration: String,
+    val fillFraction: Float,
+)
+
+/**
+ * Today's aggregated screen time and top-3 apps for the horizontal Mindful Usage card.
+ */
+data class DailyUsageSnapshot(
+    val totalMillis: Long,
+    val formattedTotal: String,
+    val topApps: List<AppUsageEntry>,
+)
+
+/**
  * Combined state for minimal home widgets (quietly omitted when data is unavailable).
  */
 data class HomeWidgetSnapshot(
     val nextAlarm: NextAlarmInfo? = null,
     val weather: WeatherInfo? = null,
+    val nextCalendarEvent: CalendarEventInfo? = null,
+    val dailyUsage: DailyUsageSnapshot? = null,
     val hasLocationPermission: Boolean = false,
+    val hasCalendarPermission: Boolean = false,
+    val hasUsagePermission: Boolean = false,
 )

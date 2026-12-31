@@ -4,6 +4,9 @@ import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.AppShortcutInfo
+import com.lucas.solis.core.model.CalendarEventInfo
+import com.lucas.solis.core.model.DailyUsageSnapshot
 import com.lucas.solis.core.model.GeocodedCity
 import com.lucas.solis.core.model.IconSizeScale
 import com.lucas.solis.core.model.IconVisualStyle
@@ -12,6 +15,7 @@ import com.lucas.solis.core.model.LauncherPreferences
 import com.lucas.solis.core.model.LauncherStylePreset
 import com.lucas.solis.core.model.ListAlignment
 import com.lucas.solis.core.model.ListDensity
+import com.lucas.solis.core.model.MindfulCardPlacement
 import com.lucas.solis.core.model.NextAlarmInfo
 import com.lucas.solis.core.model.TextSizeScale
 import com.lucas.solis.core.model.WallpaperStyle
@@ -30,12 +34,28 @@ class AppRepository(
     private val packageChangeMonitor: PackageChangeMonitor,
     private val nextAlarmDataSource: NextAlarmDataSource,
     private val weatherDataSource: WeatherDataSource,
+    private val calendarDataSource: CalendarDataSource,
+    private val usageStatsDataSource: UsageStatsDataSource,
 ) {
     val preferences: Flow<LauncherPreferences> = preferencesDataSource.preferences
 
     fun nextAlarm(): Flow<NextAlarmInfo?> = nextAlarmDataSource.observeNextAlarm()
 
     fun openSystemAlarms(): Boolean = nextAlarmDataSource.openSystemAlarms()
+
+    fun hasCalendarPermission(): Boolean = calendarDataSource.hasCalendarPermission()
+
+    suspend fun loadNextCalendarEvent(use24HourFormat: Boolean): CalendarEventInfo? =
+        calendarDataSource.loadNextEventToday(use24HourFormat)
+
+    fun openCalendarAt(timeMillis: Long): Boolean = calendarDataSource.openCalendarAt(timeMillis)
+
+    fun hasUsageAccessPermission(): Boolean = usageStatsDataSource.hasUsageAccessPermission()
+
+    fun openUsageAccessSettings(): Boolean = usageStatsDataSource.openUsageAccessSettings()
+
+    suspend fun loadTodayUsage(appLabels: Map<String, String>): DailyUsageSnapshot? =
+        usageStatsDataSource.loadTodayUsage(appLabels)
 
     fun hasWeatherLocationPermission(): Boolean = weatherDataSource.hasLocationPermission()
 
@@ -68,9 +88,14 @@ class AppRepository(
 
     fun launchApp(app: AppInfo): Boolean = appsDataSource.launchApp(app)
 
-    fun openAppInfo(packageName: String) = appsDataSource.openAppInfo(packageName)
+    fun openAppInfo(app: AppInfo) = appsDataSource.openAppInfo(app)
 
-    fun requestUninstall(packageName: String) = appsDataSource.requestUninstall(packageName)
+    fun requestUninstall(app: AppInfo) = appsDataSource.requestUninstall(app)
+
+    suspend fun loadAppShortcuts(app: AppInfo, maxCount: Int = 4): List<AppShortcutInfo> =
+        appsDataSource.loadAppShortcuts(app, maxCount)
+
+    fun launchShortcut(shortcut: AppShortcutInfo): Boolean = appsDataSource.launchShortcut(shortcut)
 
     suspend fun toggleFavorite(packageName: String) = preferencesDataSource.toggleFavorite(packageName)
 
@@ -111,6 +136,15 @@ class AppRepository(
     suspend fun setShowClock(show: Boolean) = preferencesDataSource.setShowClock(show)
 
     suspend fun setShowWidgets(show: Boolean) = preferencesDataSource.setShowWidgets(show)
+
+    suspend fun setShowCalendarWidget(show: Boolean) = preferencesDataSource.setShowCalendarWidget(show)
+
+    suspend fun setShowMindfulUsageCard(show: Boolean) = preferencesDataSource.setShowMindfulUsageCard(show)
+
+    suspend fun setMindfulCardPlacement(placement: MindfulCardPlacement) =
+        preferencesDataSource.setMindfulCardPlacement(placement)
+
+    suspend fun toggleMindfulPause(packageKey: String) = preferencesDataSource.toggleMindfulPause(packageKey)
 
     suspend fun setUse24HourFormat(use24Hour: Boolean) = preferencesDataSource.setUse24HourFormat(use24Hour)
 

@@ -1,8 +1,10 @@
 package com.lucas.solis.core.ui
 
 import android.content.Context
+import android.content.pm.LauncherApps
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import android.os.UserManager
 import android.util.LruCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -72,7 +74,22 @@ object AppIconCache {
             }
 
             val drawable = runCatching {
-                context.packageManager.getApplicationIcon(packageName)
+                val hashIdx = packageName.indexOf('#')
+                if (hashIdx > 0) {
+                    val basePkg = packageName.substring(0, hashIdx)
+                    val serial = packageName.substring(hashIdx + 1).toLongOrNull()
+                    val la = context.getSystemService(LauncherApps::class.java)
+                    val um = context.getSystemService(UserManager::class.java)
+                    val user = if (serial != null && um != null) um.getUserForSerialNumber(serial) else null
+                    val activityInfo = if (la != null && user != null) {
+                        la.getActivityList(basePkg, user).firstOrNull()
+                    } else {
+                        null
+                    }
+                    activityInfo?.getBadgedIcon(0) ?: context.packageManager.getApplicationIcon(basePkg)
+                } else {
+                    context.packageManager.getApplicationIcon(packageName)
+                }
             }.getOrNull()
 
             if (drawable == null) {

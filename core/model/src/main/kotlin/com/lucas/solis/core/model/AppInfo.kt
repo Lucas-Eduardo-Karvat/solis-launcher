@@ -3,16 +3,30 @@ package com.lucas.solis.core.model
 import java.text.Normalizer
 
 /**
- * Domain model representing a launchable application installed on the device.
+ * Domain model representing a launchable application installed on any user profile (Personal or Work).
  */
 data class AppInfo(
     val packageName: String,
     val activityName: String,
     val label: String,
     val indexLetter: Char = computeIndexLetter(label),
+    val userSerialNumber: Long = 0L,
+    val isWorkProfile: Boolean = false,
 ) {
+    /**
+     * Backward-compatible preference key: primary-profile apps keep their plain [packageName]
+     * so existing user favorites/hidden lists remain intact, while Work Profile / cloned apps
+     * are isolated with `#<userSerialNumber>`.
+     */
+    val preferenceKey: String
+        get() = if (!isWorkProfile) packageName else "$packageName#$userSerialNumber"
+
     val componentKey: String
-        get() = "$packageName/$activityName"
+        get() = if (!isWorkProfile) {
+            "$packageName/$activityName"
+        } else {
+            "$packageName/$activityName#$userSerialNumber"
+        }
 
     companion object {
         /**
@@ -28,3 +42,13 @@ data class AppInfo(
         }
     }
 }
+
+/**
+ * Dynamic, static, or pinned Android App Shortcut queried via LauncherApps.
+ */
+data class AppShortcutInfo(
+    val id: String,
+    val packageName: String,
+    val label: String,
+    val userSerialNumber: Long = 0L,
+)

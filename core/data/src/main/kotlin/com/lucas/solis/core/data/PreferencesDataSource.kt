@@ -21,6 +21,7 @@ import com.lucas.solis.core.model.LauncherPreferences
 import com.lucas.solis.core.model.LauncherStylePreset
 import com.lucas.solis.core.model.ListAlignment
 import com.lucas.solis.core.model.ListDensity
+import com.lucas.solis.core.model.MindfulCardPlacement
 import com.lucas.solis.core.model.TextSizeScale
 import com.lucas.solis.core.model.WallpaperStyle
 import kotlinx.coroutines.flow.Flow
@@ -49,6 +50,10 @@ class PreferencesDataSource(private val context: Context) {
         val SHOW_SEARCH_ICON = booleanPreferencesKey("show_search_icon")
         val SHOW_CLOCK = booleanPreferencesKey("show_clock")
         val SHOW_WIDGETS = booleanPreferencesKey("show_widgets")
+        val SHOW_CALENDAR_WIDGET = booleanPreferencesKey("show_calendar_widget")
+        val SHOW_MINDFUL_USAGE_CARD = booleanPreferencesKey("show_mindful_usage_card")
+        val MINDFUL_CARD_PLACEMENT = stringPreferencesKey("mindful_card_placement")
+        val MINDFUL_PAUSE_PACKAGES = stringSetPreferencesKey("mindful_pause_packages")
         val USE_24H_FORMAT = booleanPreferencesKey("use_24h_format")
         val LIST_DENSITY = stringPreferencesKey("list_density")
         val LIST_ALIGNMENT = stringPreferencesKey("list_alignment")
@@ -93,6 +98,13 @@ class PreferencesDataSource(private val context: Context) {
         val showSearchIcon = prefs[Keys.SHOW_SEARCH_ICON] ?: false
         val showClock = prefs[Keys.SHOW_CLOCK] ?: true
         val showWidgets = prefs[Keys.SHOW_WIDGETS] ?: true
+        val showCalendarWidget = prefs[Keys.SHOW_CALENDAR_WIDGET] ?: true
+        val showMindfulUsageCard = prefs[Keys.SHOW_MINDFUL_USAGE_CARD] ?: true
+        val mindfulCardPlacement = parseEnum(
+            prefs[Keys.MINDFUL_CARD_PLACEMENT],
+            MindfulCardPlacement.BELOW_FAVORITES,
+        )
+        val mindfulPausePackages = prefs[Keys.MINDFUL_PAUSE_PACKAGES] ?: emptySet()
         val use24HourFormat = prefs[Keys.USE_24H_FORMAT] ?: true
         val listDensity = parseEnum(prefs[Keys.LIST_DENSITY], ListDensity.NORMAL)
         val listAlignment = parseEnum(prefs[Keys.LIST_ALIGNMENT], ListAlignment.START)
@@ -121,6 +133,10 @@ class PreferencesDataSource(private val context: Context) {
             showSearchIcon = showSearchIcon,
             showClock = showClock,
             showWidgets = showWidgets,
+            showCalendarWidget = showCalendarWidget,
+            showMindfulUsageCard = showMindfulUsageCard,
+            mindfulCardPlacement = mindfulCardPlacement,
+            mindfulPausePackages = mindfulPausePackages,
             use24HourFormat = use24HourFormat,
             listDensity = listDensity,
             listAlignment = listAlignment,
@@ -267,6 +283,36 @@ class PreferencesDataSource(private val context: Context) {
     suspend fun setShowWidgets(show: Boolean) {
         context.solisDataStore.edit { prefs ->
             prefs[Keys.SHOW_WIDGETS] = show
+        }
+    }
+
+    suspend fun setShowCalendarWidget(show: Boolean) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.SHOW_CALENDAR_WIDGET] = show
+        }
+    }
+
+    suspend fun setShowMindfulUsageCard(show: Boolean) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.SHOW_MINDFUL_USAGE_CARD] = show
+        }
+    }
+
+    suspend fun setMindfulCardPlacement(placement: MindfulCardPlacement) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.MINDFUL_CARD_PLACEMENT] = placement.name
+        }
+    }
+
+    suspend fun toggleMindfulPause(packageKey: String) {
+        context.solisDataStore.edit { prefs ->
+            val current = prefs[Keys.MINDFUL_PAUSE_PACKAGES]?.toMutableSet() ?: mutableSetOf()
+            if (current.contains(packageKey)) {
+                current.remove(packageKey)
+            } else {
+                current.add(packageKey)
+            }
+            prefs[Keys.MINDFUL_PAUSE_PACKAGES] = current
         }
     }
 

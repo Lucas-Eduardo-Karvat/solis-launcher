@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.FilterDrama
 import androidx.compose.material.icons.rounded.Thunderstorm
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -75,9 +76,11 @@ fun SolisClockHeader(
     use24HourFormat: Boolean = true,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     showWidgets: Boolean = true,
+    showCalendarWidget: Boolean = true,
     widgets: HomeWidgetSnapshot = HomeWidgetSnapshot(),
     onAlarmClick: () -> Unit = {},
     onWeatherClick: () -> Unit = {},
+    onCalendarClick: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -140,6 +143,7 @@ fun SolisClockHeader(
 
     val weather = if (showWidgets) widgets.weather else null
     val nextAlarm = if (showWidgets) widgets.nextAlarm else null
+    val nextEvent = if (showWidgets && showCalendarWidget) widgets.nextCalendarEvent else null
     val formattedAlarmTime = remember(nextAlarm, use24HourFormat, nowMillis, locale) {
         nextAlarm?.let { alarm ->
             val alarmZone = Instant.ofEpochMilli(alarm.triggerTimeMillis).atZone(ZoneId.systemDefault())
@@ -150,7 +154,7 @@ fun SolisClockHeader(
                 .replaceFirstChar { it.uppercase(locale) }
         }
     }
-    val hasAnyWidget = weather != null || formattedAlarmTime != null
+    val hasPrimaryWidgetRow = weather != null || formattedAlarmTime != null
 
     Column(
         modifier = modifier,
@@ -172,7 +176,7 @@ fun SolisClockHeader(
             ),
         )
 
-        if (hasAnyWidget) {
+        if (hasPrimaryWidgetRow) {
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -249,6 +253,36 @@ fun SolisClockHeader(
                         )
                     }
                 }
+            }
+        }
+
+        if (nextEvent != null) {
+            Spacer(modifier = Modifier.height(if (hasPrimaryWidgetRow) 5.dp else 8.dp))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onCalendarClick(nextEvent.startMillis) }
+                    .padding(vertical = 2.dp, horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Event,
+                    contentDescription = "Próximo compromisso",
+                    tint = palette.accent.copy(alpha = 0.88f),
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = "${nextEvent.timeLabel} · ${nextEvent.title}",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.textSecondary,
+                        shadow = textShadow,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
