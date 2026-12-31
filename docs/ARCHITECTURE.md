@@ -39,7 +39,7 @@ Este documento descreve a organização modular do **Solis Launcher**, as respon
   * `PackageChangeMonitor`: `LauncherApps.Callback` reativo (`callbackFlow`) escutando instalação, remoção, atualização e suspensão de apps em todos os perfis.
   * `CalendarDataSource`: lê o próximo evento de hoje via `CalendarContract.Instances` (permissão opcional `READ_CALENDAR`, fallback silencioso).
   * `UsageStatsDataSource`: calcula o tempo total de tela hoje e Top 3 apps via `UsageStatsManager` (opt-in `PACKAGE_USAGE_STATS`, fallback silencioso).
-  * `PreferencesDataSource`: persistência reativa com **Jetpack Preferences DataStore**, incluindo `applyStylePreset()` atômico, migração automática de chaves legadas e `resetCustomizationToDefaults()`.
+  * `PreferencesDataSource` & `BackupManager`: persistência reativa com **Jetpack Preferences DataStore** (incluindo `customAppLabels`, `favoriteFolders`, `mindfulPausePackages`, `applyStylePreset()` atômico e migração de chaves legadas) + exportação/restauração portátil em 1 arquivo JSON (`schemaVersion = 1`).
   * `NextAlarmDataSource`: observa o próximo alarme do sistema via `AlarmManager.nextAlarmClock` + `ACTION_NEXT_ALARM_CLOCK_CHANGED` (zero permissões extras, zero polling) e abre o app de relógio no toque.
   * `WeatherDataSource`: cliente leve Open-Meteo (sem chave de API) com suporte prioritário a **cidade fixa** via **Open-Meteo Geocoding API** (`searchCities`, 0% GPS / 0% permissão de localização) + fallback opcional por `ACCESS_COARSE_LOCATION` (`getLastKnownLocation`), cache de 45 minutos por coordenada e fallback silencioso `null`.
   * `AppRepository`: fachada única consumida pelas features.

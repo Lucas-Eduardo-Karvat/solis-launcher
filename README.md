@@ -4,7 +4,7 @@ Um launcher Android minimalista, rápido e com visual autoral pensado para uso c
 
 ---
 
-## Funcionalidades (v0.11.0 — `LauncherApps`, Agenda no Cabeçalho & Uso Consciente Visual)
+## Funcionalidades (v0.12.0 — Pastas Pop-up, Renomear Apps, Swipe & Backup JSON)
 
 * **Tela Inicial Limpa Somente com Favoritos + Retorno Suave ao Topo Real:**
   * Ao abrir o launcher ou apertar **Voltar / Home**, retorna suavemente para `(0, 0)` mantendo o **Relógio/Data**, widgets discretos e seus **apps Favoritos** na ordem real, com transições rápidas (`~180 ms`, sem corte seco).
