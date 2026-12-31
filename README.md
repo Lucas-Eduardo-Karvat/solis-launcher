@@ -4,7 +4,7 @@ Um launcher Android minimalista, rápido e com visual autoral pensado para uso c
 
 ---
 
-## Funcionalidades (v0.12.0 — Pastas Pop-up, Renomear Apps, Swipe & Backup JSON)
+## Funcionalidades (v0.13.0 — Notificações Inline, Mini-Player de Mídia & Icon Packs Externos)
 
 * **Tela Inicial Limpa Somente com Favoritos + Retorno Suave ao Topo Real:**
   * Ao abrir o launcher ou apertar **Voltar / Home**, retorna suavemente para `(0, 0)` mantendo o **Relógio/Data**, widgets discretos e seus **apps Favoritos** na ordem real, com transições rápidas (`~180 ms`, sem corte seco).
@@ -19,6 +19,8 @@ Um launcher Android minimalista, rápido e com visual autoral pensado para uso c
   * **Clima sem GPS e sem gasto de bateria:** escolha sua cidade fixa em *Solis Studio → Ajustes* usando a API pública oficial **Open-Meteo Geocoding** (sem precisar de permissão de localização, com modo automático mantido como opção).
   * **Agenda de hoje:** mostra discretamente o próximo compromisso abaixo da data (`CalendarContract`, permissão opcional e fallback silencioso).
   * **Uso Consciente visual:** card retangular horizontal exibindo o tempo total de uso hoje e os **Top 3 apps** com **barrinhas horizontais animadas** (`UsageStatsManager`, opt-in, posicionável abaixo dos Favoritos ou na seção `☀ SOLIS`) + **Pausa Consciente de 2 segundos** opcional por app.
+  * **Notificações Inline & Mini-Player de Mídia (`NotificationListenerService`):** serviço 100% local e opcional exibindo badges de contagem + prévia discreta nos Favoritos e controles de música (*tocar/pausar/próxima*) sob o relógio.
+  * **Pacotes de Ícones da Play Store (`appfilter.xml`):** detecção automática de Icon Packs instalados diretamente em *Solis Studio → Visual → Ícones*.
   * **Base oficial `LauncherApps`:** suporte completo a **Work Profile / Dual Apps** e **App Shortcuts** dinâmicos no menu de toque longo.
   * Relógio sincronizado via `ACTION_TIME_TICK` (zero *drift* após Doze, zero polling), formatação de data e alarme sensíveis ao idioma/24h e fallback silencioso quando indisponível.
 * **Busca Universal + Pesquisa Elástica Limpa "Esticar e Soltar":**
