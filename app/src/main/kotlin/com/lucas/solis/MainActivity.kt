@@ -39,9 +39,12 @@ class MainActivity : ComponentActivity() {
             val uiState by launcherViewModel.uiState.collectAsStateWithLifecycle()
             val pendingSettingsAction by openSettingsTrigger.collectAsStateWithLifecycle()
 
-            // Keep weather (45-min TTL), calendar agenda, and daily usage fresh when returning Home
+            // Keep weather (45-min TTL), calendar agenda, daily usage, and notification access fresh
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                 launcherViewModel.refreshHomeWidgets(forceWeather = false)
+                launcherViewModel.updateNotificationPermission(
+                    repository.hasNotificationAccess(this@MainActivity),
+                )
             }
 
             LaunchedEffect(pendingSettingsAction) {

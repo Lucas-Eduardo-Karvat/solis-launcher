@@ -134,6 +134,7 @@ import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.AppNotificationBadge
 import com.lucas.solis.core.model.AppShortcutInfo
 import com.lucas.solis.core.model.DailyUsageSnapshot
 import com.lucas.solis.core.model.FavoriteFolder
@@ -614,6 +615,9 @@ fun LauncherScreen(
                     val onAlarmClickRef = remember(viewModel) { viewModel::onAlarmWidgetClick }
                     val onCalendarClickRef = remember(viewModel) { viewModel::onCalendarWidgetClick }
                     val onWeatherClickRef = remember(viewModel) { { viewModel.refreshWeather(force = true) } }
+                    val onMediaPlayPauseRef = remember(viewModel) { viewModel::onMediaPlayPause }
+                    val onMediaSkipNextRef = remember(viewModel) { viewModel::onMediaSkipNext }
+                    val onMediaAppClickRef = remember(viewModel) { viewModel::onMediaAppClick }
 
                     // Pure GPU-phase elastic stretch (zero recompositions during drag or spring-back)
                     val contentModifier = Modifier
@@ -666,9 +670,15 @@ fun LauncherScreen(
                                     AppListRow(
                                         app = app,
                                         iconStyle = prefs.iconStyle,
+                                        externalIconPackPackage = prefs.externalIconPackPackage,
                                         iconSizeDp = prefs.iconSizeScale.sizeDp,
                                         verticalPadding = rowVerticalPad,
                                         centered = centeredList,
+                                        notificationBadge = if (prefs.showNotificationBadges) {
+                                            state.widgets.notificationBadges[app.packageName]
+                                        } else {
+                                            null
+                                        },
                                         onAppClick = onAppClickRef,
                                         onAppLongClick = onAppLongClickRef,
                                     )
@@ -749,10 +759,14 @@ fun LauncherScreen(
                                                 },
                                                 showWidgets = prefs.showWidgets,
                                                 showCalendarWidget = prefs.showCalendarWidget,
+                                                showMediaMiniPlayer = prefs.showMediaMiniPlayer,
                                                 widgets = state.widgets,
                                                 onAlarmClick = onAlarmClickRef,
                                                 onWeatherClick = onWeatherClickRef,
                                                 onCalendarClick = onCalendarClickRef,
+                                                onMediaPlayPause = onMediaPlayPauseRef,
+                                                onMediaSkipNext = onMediaSkipNextRef,
+                                                onMediaAppClick = onMediaAppClickRef,
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .combinedClickable(
@@ -782,9 +796,16 @@ fun LauncherScreen(
                                             is HomeListEntry.AppRow -> AppListRow(
                                                 app = entry.app,
                                                 iconStyle = prefs.iconStyle,
+                                                externalIconPackPackage = prefs.externalIconPackPackage,
                                                 iconSizeDp = prefs.iconSizeScale.sizeDp,
                                                 verticalPadding = rowVerticalPad,
                                                 centered = centeredList,
+                                                notificationBadge = if (prefs.showNotificationBadges) {
+                                                    state.widgets.notificationBadges[entry.app.packageName]
+                                                } else {
+                                                    null
+                                                },
+                                                showNotificationPreview = entry.key.startsWith("fav_"),
                                                 onAppClick = onAppClickRef,
                                                 onAppLongClick = onAppLongClickRef,
                                                 onHorizontalSwipe = if (entry.key.startsWith("fav_")) {
@@ -905,6 +926,7 @@ fun LauncherScreen(
                 onWallpaperChange = viewModel::setWallpaperStyle,
                 onCustomWallpaperImported = viewModel::onCustomWallpaperImported,
                 onIconStyleChange = viewModel::setIconStyle,
+                onExternalIconPackChange = viewModel::setExternalIconPackPackage,
                 onFontChange = viewModel::setFontStyle,
                 onTextSizeChange = viewModel::setTextSizeScale,
                 onIconSizeChange = viewModel::setIconSizeScale,
@@ -921,6 +943,8 @@ fun LauncherScreen(
                 onShowMindfulUsageCardChange = viewModel::setShowMindfulUsageCard,
                 onMindfulCardPlacementChange = viewModel::setMindfulCardPlacement,
                 onOpenUsageAccessSettings = viewModel::openUsageAccessSettings,
+                onShowNotificationBadgesChange = viewModel::setShowNotificationBadges,
+                onShowMediaMiniPlayerChange = viewModel::setShowMediaMiniPlayer,
                 onWeatherUseFixedLocationChange = viewModel::setWeatherUseFixedLocation,
                 onSearchWeatherCities = viewModel::searchWeatherCities,
                 onSelectWeatherCity = viewModel::setWeatherFixedCity,
@@ -1413,6 +1437,9 @@ private fun AppListRow(
     centered: Boolean,
     onAppClick: (AppInfo) -> Unit,
     onAppLongClick: (AppInfo) -> Unit,
+    externalIconPackPackage: String = "",
+    notificationBadge: AppNotificationBadge? = null,
+    showNotificationPreview: Boolean = false,
     onHorizontalSwipe: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -1477,25 +1504,60 @@ private fun AppListRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
     ) {
-        if (iconStyle != IconVisualStyle.HIDDEN) {
+        if (iconStyle != IconVisualStyle.HIDDEN || externalIconPackPackage.isNotBlank()) {
             StyledAppIcon(
                 contentDescription = app.label,
                 iconStyle = iconStyle,
                 sizeDp = iconSizeDp,
                 packageKey = app.preferenceKey,
                 label = app.label,
+                externalIconPackPackage = externalIconPackPackage,
             )
             Spacer(modifier = Modifier.width(15.dp))
         }
-        Text(
-            text = app.label,
-            style = MaterialTheme.typography.bodyLarge.copy(
-                color = palette.textPrimary,
-                shadow = textShadow,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(modifier = if (centered) Modifier else Modifier.weight(1f)) {
+            Text(
+                text = app.label,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    color = palette.textPrimary,
+                    shadow = textShadow,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val preview = notificationBadge?.previewText
+            if (showNotificationPreview && !preview.isNullOrBlank()) {
+                Text(
+                    text = preview,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 11.5.sp,
+                        color = palette.textSecondary.copy(alpha = 0.85f),
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (notificationBadge != null && notificationBadge.count > 0 && !centered) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(palette.accent.copy(alpha = 0.22f))
+                    .border(0.75.dp, palette.accent.copy(alpha = 0.65f), RoundedCornerShape(99.dp))
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (notificationBadge.count > 9) "9+" else notificationBadge.count.toString(),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = palette.accent,
+                )
+            }
+        }
     }
 }
 

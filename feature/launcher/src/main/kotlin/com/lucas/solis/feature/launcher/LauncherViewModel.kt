@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.lucas.solis.core.data.AppRepository
+import com.lucas.solis.core.model.ActiveMediaSessionInfo
 import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.AppNotificationBadge
 import com.lucas.solis.core.model.AppShortcutInfo
 import com.lucas.solis.core.model.CalendarEventInfo
 import com.lucas.solis.core.model.DailyUsageSnapshot
@@ -66,6 +68,7 @@ class LauncherViewModel(
     private val locationPermissionState = MutableStateFlow(repository.hasWeatherLocationPermission())
     private val calendarPermissionState = MutableStateFlow(repository.hasCalendarPermission())
     private val usagePermissionState = MutableStateFlow(repository.hasUsageAccessPermission())
+    private val notificationPermissionState = MutableStateFlow(false)
     @Volatile
     private var latestInstalledLabels: Map<String, String> = emptyMap()
 
@@ -112,18 +115,25 @@ class LauncherViewModel(
         weatherState,
         calendarEventState,
         dailyUsageState,
+        repository.notificationBadges,
+        repository.activeMedia,
         locationPermissionState,
         calendarPermissionState,
         usagePermissionState,
+        notificationPermissionState,
     ) { vals ->
+        @Suppress("UNCHECKED_CAST")
         HomeWidgetSnapshot(
             nextAlarm = vals[0] as NextAlarmInfo?,
             weather = vals[1] as WeatherInfo?,
             nextCalendarEvent = vals[2] as CalendarEventInfo?,
             dailyUsage = vals[3] as DailyUsageSnapshot?,
-            hasLocationPermission = vals[4] as Boolean,
-            hasCalendarPermission = vals[5] as Boolean,
-            hasUsagePermission = vals[6] as Boolean,
+            notificationBadges = vals[4] as Map<String, AppNotificationBadge>,
+            activeMedia = vals[5] as ActiveMediaSessionInfo?,
+            hasLocationPermission = vals[6] as Boolean,
+            hasCalendarPermission = vals[7] as Boolean,
+            hasUsagePermission = vals[8] as Boolean,
+            hasNotificationPermission = vals[9] as Boolean,
         )
     }
 
@@ -477,6 +487,38 @@ class LauncherViewModel(
 
     fun setIconStyle(style: IconVisualStyle) {
         viewModelScope.launch { repository.setIconStyle(style) }
+    }
+
+    fun setExternalIconPackPackage(packageName: String) {
+        viewModelScope.launch { repository.setExternalIconPackPackage(packageName) }
+    }
+
+    fun setShowNotificationBadges(show: Boolean) {
+        viewModelScope.launch { repository.setShowNotificationBadges(show) }
+    }
+
+    fun setShowMediaMiniPlayer(show: Boolean) {
+        viewModelScope.launch { repository.setShowMediaMiniPlayer(show) }
+    }
+
+    fun updateNotificationPermission(granted: Boolean) {
+        notificationPermissionState.value = granted
+    }
+
+    fun onMediaPlayPause() {
+        repository.toggleMediaPlayPause()
+    }
+
+    fun onMediaSkipNext() {
+        repository.skipMediaNext()
+    }
+
+    fun onMediaAppClick(packageName: String) {
+        val match = uiState.value.visibleApps.firstOrNull { it.packageName == packageName }
+            ?: uiState.value.hiddenApps.firstOrNull { it.packageName == packageName }
+        if (match != null) {
+            onAppClick(match)
+        }
     }
 
     fun setAlphabetSide(side: AlphabetSide) {

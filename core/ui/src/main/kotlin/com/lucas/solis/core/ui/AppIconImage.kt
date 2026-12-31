@@ -104,12 +104,45 @@ fun StyledAppIcon(
     sizeDp: Int,
     packageKey: String = "",
     label: String = "",
+    externalIconPackPackage: String = "",
     modifier: Modifier = Modifier,
 ) {
-    if (iconStyle == IconVisualStyle.HIDDEN) return
+    if (iconStyle == IconVisualStyle.HIDDEN && externalIconPackPackage.isBlank()) return
 
     val palette = LocalSolisPalette.current
     val iconSize = sizeDp.dp
+
+    // Optional external Play Store icon pack override with smooth fallback to Solis built-in style
+    if (externalIconPackPackage.isNotBlank() && packageKey.isNotEmpty() && fallbackVectorRes == null) {
+        val context = LocalContext.current
+        val basePkg = remember(packageKey) { packageKey.substringBefore('#') }
+        var packBitmap by remember(externalIconPackPackage, basePkg) {
+            mutableStateOf(ExternalIconPackManager.peekBitmap(externalIconPackPackage, basePkg))
+        }
+        if (packBitmap == null) {
+            LaunchedEffect(externalIconPackPackage, basePkg) {
+                packBitmap = ExternalIconPackManager.loadExternalPackIcon(
+                    context = context,
+                    packPackage = externalIconPackPackage,
+                    targetPackage = basePkg,
+                )
+            }
+        }
+        val loadedPackIcon = packBitmap
+        if (loadedPackIcon != null) {
+            Box(modifier = modifier.size(iconSize), contentAlignment = Alignment.Center) {
+                Image(
+                    bitmap = loadedPackIcon,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                )
+            }
+            return
+        }
+    }
+
+    if (iconStyle == IconVisualStyle.HIDDEN) return
     val lawnVectorRes = remember(packageKey, label, fallbackVectorRes) {
         fallbackVectorRes ?: LawniconsCatalog.resolve(packageKey, label)
     }

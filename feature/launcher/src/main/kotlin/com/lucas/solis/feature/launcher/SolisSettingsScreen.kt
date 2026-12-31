@@ -109,6 +109,7 @@ import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.ExternalIconPack
 import com.lucas.solis.core.model.FavoriteFolder
 import com.lucas.solis.core.model.GeocodedCity
 import com.lucas.solis.core.model.HomeWidgetSnapshot
@@ -122,6 +123,7 @@ import com.lucas.solis.core.model.ListDensity
 import com.lucas.solis.core.model.MindfulCardPlacement
 import com.lucas.solis.core.model.TextSizeScale
 import com.lucas.solis.core.model.WallpaperStyle
+import com.lucas.solis.core.ui.ExternalIconPackManager
 import com.lucas.solis.core.ui.LocalSolisPalette
 import com.lucas.solis.core.ui.StyledAppIcon
 import com.lucas.solis.core.ui.WallpaperMiniPreview
@@ -172,6 +174,7 @@ fun SolisSettingsScreen(
     onWallpaperChange: (WallpaperStyle) -> Unit,
     onCustomWallpaperImported: () -> Unit,
     onIconStyleChange: (IconVisualStyle) -> Unit,
+    onExternalIconPackChange: (String) -> Unit,
     onFontChange: (LauncherFont) -> Unit,
     onTextSizeChange: (TextSizeScale) -> Unit,
     onIconSizeChange: (IconSizeScale) -> Unit,
@@ -188,6 +191,8 @@ fun SolisSettingsScreen(
     onShowMindfulUsageCardChange: (Boolean) -> Unit,
     onMindfulCardPlacementChange: (MindfulCardPlacement) -> Unit,
     onOpenUsageAccessSettings: () -> Unit,
+    onShowNotificationBadgesChange: (Boolean) -> Unit,
+    onShowMediaMiniPlayerChange: (Boolean) -> Unit,
     onWeatherUseFixedLocationChange: (Boolean) -> Unit,
     onSearchWeatherCities: suspend (String) -> List<GeocodedCity>,
     onSelectWeatherCity: (GeocodedCity) -> Unit,
@@ -278,6 +283,7 @@ fun SolisSettingsScreen(
                     onWallpaperChange = onWallpaperChange,
                     onCustomWallpaperImported = onCustomWallpaperImported,
                     onIconStyleChange = onIconStyleChange,
+                    onExternalIconPackChange = onExternalIconPackChange,
                     onFontChange = onFontChange,
                     onTextSizeChange = onTextSizeChange,
                     onIconSizeChange = onIconSizeChange,
@@ -299,6 +305,8 @@ fun SolisSettingsScreen(
                     onShowMindfulUsageCardChange = onShowMindfulUsageCardChange,
                     onMindfulCardPlacementChange = onMindfulCardPlacementChange,
                     onOpenUsageAccessSettings = onOpenUsageAccessSettings,
+                    onShowNotificationBadgesChange = onShowNotificationBadgesChange,
+                    onShowMediaMiniPlayerChange = onShowMediaMiniPlayerChange,
                     onWeatherUseFixedLocationChange = onWeatherUseFixedLocationChange,
                     onSearchWeatherCities = onSearchWeatherCities,
                     onSelectWeatherCity = onSelectWeatherCity,
@@ -1272,6 +1280,7 @@ private fun VisualStudioTab(
     onWallpaperChange: (WallpaperStyle) -> Unit,
     onCustomWallpaperImported: () -> Unit,
     onIconStyleChange: (IconVisualStyle) -> Unit,
+    onExternalIconPackChange: (String) -> Unit,
     onFontChange: (LauncherFont) -> Unit,
     onTextSizeChange: (TextSizeScale) -> Unit,
     onIconSizeChange: (IconSizeScale) -> Unit,
@@ -1280,6 +1289,10 @@ private fun VisualStudioTab(
     val scope = rememberCoroutineScope()
     val studioFont = remember { LauncherFont.JAKARTA_SANS.toFontFamily() }
     val previewIconApps = remember(sampleApps) { sampleApps.take(2) }
+    var installedIconPacks by remember { mutableStateOf<List<ExternalIconPack>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        installedIconPacks = ExternalIconPackManager.discoverIconPacks(context)
+    }
     val darkPreviewPalette = remember {
         resolveSolisPalette(LauncherStylePreset.SOLIS_HORIZON, WallpaperStyle.SOLIS_HORIZON)
     }
@@ -1387,7 +1400,7 @@ private fun VisualStudioTab(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(IconVisualStyle.entries, key = { it.name }) { style ->
-                        val selected = preferences.iconStyle == style
+                        val selected = preferences.externalIconPackPackage.isBlank() && preferences.iconStyle == style
                         val cardShape = RoundedCornerShape(14.dp)
 
                         Column(
@@ -1458,6 +1471,66 @@ private fun VisualStudioTab(
                             )
                         }
                     }
+
+                    items(installedIconPacks, key = { "pack_${it.packageName}" }) { pack ->
+                        val selected = preferences.externalIconPackPackage == pack.packageName
+                        val cardShape = RoundedCornerShape(14.dp)
+                        Column(
+                            modifier = Modifier
+                                .width(104.dp)
+                                .clickable { onExternalIconPackChange(pack.packageName) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(104.dp)
+                                    .height(68.dp)
+                                    .clip(cardShape)
+                                    .background(StudioColors.Surface)
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) StudioColors.Accent else StudioColors.Border,
+                                        shape = cardShape,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    previewIconApps.forEach { app ->
+                                        StyledAppIcon(
+                                            contentDescription = null,
+                                            iconStyle = IconVisualStyle.ORIGINAL,
+                                            externalIconPackPackage = pack.packageName,
+                                            sizeDp = 30,
+                                            packageKey = app.preferenceKey,
+                                            label = app.label,
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(5.dp))
+                            Text(
+                                text = pack.label,
+                                fontFamily = studioFont,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) StudioColors.Accent else StudioColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                if (installedIconPacks.isEmpty()) {
+                    Text(
+                        text = "Pacotes de ícones instalados da Play Store aparecem automaticamente aqui.",
+                        fontFamily = studioFont,
+                        fontSize = 11.5.sp,
+                        color = StudioColors.TextSecondary.copy(alpha = 0.75f),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                    )
                 }
             }
         }
@@ -1560,6 +1633,8 @@ private fun SettingsStudioTab(
     onShowMindfulUsageCardChange: (Boolean) -> Unit,
     onMindfulCardPlacementChange: (MindfulCardPlacement) -> Unit,
     onOpenUsageAccessSettings: () -> Unit,
+    onShowNotificationBadgesChange: (Boolean) -> Unit,
+    onShowMediaMiniPlayerChange: (Boolean) -> Unit,
     onWeatherUseFixedLocationChange: (Boolean) -> Unit,
     onSearchWeatherCities: suspend (String) -> List<GeocodedCity>,
     onSelectWeatherCity: (GeocodedCity) -> Unit,
@@ -1918,6 +1993,64 @@ private fun SettingsStudioTab(
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Notifications & Media Mini-Player
+        item(key = "settings_notifications_media") {
+            Column {
+                SectionLabel("NOTIFICAÇÕES E MÍDIA")
+                CleanGroupBox {
+                    CleanSwitchRow(
+                        title = "Badges e prévia nos favoritos",
+                        subtitle = if (widgets.hasNotificationPermission) {
+                            "100% local • mostra contagem e prévia discreta"
+                        } else {
+                            "Opcional • requer acesso a notificações"
+                        },
+                        checked = preferences.showNotificationBadges,
+                        onCheckedChange = onShowNotificationBadgesChange,
+                    )
+                    GroupDivider()
+                    CleanSwitchRow(
+                        title = "Mini-player de mídia sob o relógio",
+                        subtitle = "Controles rápidos de música quando tocando",
+                        checked = preferences.showMediaMiniPlayer,
+                        onCheckedChange = onShowMediaMiniPlayerChange,
+                    )
+                    if ((preferences.showNotificationBadges || preferences.showMediaMiniPlayer) &&
+                        !widgets.hasNotificationPermission
+                    ) {
+                        GroupDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    runCatching { context.startActivity(intent) }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Ativar Acesso a Notificações no Android",
+                                fontFamily = studioFont,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = StudioColors.Accent,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = StudioColors.Accent,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }
