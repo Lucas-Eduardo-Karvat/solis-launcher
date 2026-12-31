@@ -55,6 +55,9 @@ class PreferencesDataSource(private val context: Context) {
         val SHOW_MINDFUL_USAGE_CARD = booleanPreferencesKey("show_mindful_usage_card")
         val MINDFUL_CARD_PLACEMENT = stringPreferencesKey("mindful_card_placement")
         val MINDFUL_PAUSE_PACKAGES = stringSetPreferencesKey("mindful_pause_packages")
+        val SHOW_NOTIFICATION_BADGES = booleanPreferencesKey("show_notification_badges")
+        val SHOW_MEDIA_MINI_PLAYER = booleanPreferencesKey("show_media_mini_player")
+        val EXTERNAL_ICON_PACK_PACKAGE = stringPreferencesKey("external_icon_pack_package")
         val USE_24H_FORMAT = booleanPreferencesKey("use_24h_format")
         val LIST_DENSITY = stringPreferencesKey("list_density")
         val LIST_ALIGNMENT = stringPreferencesKey("list_alignment")
@@ -108,6 +111,9 @@ class PreferencesDataSource(private val context: Context) {
             MindfulCardPlacement.BELOW_FAVORITES,
         )
         val mindfulPausePackages = prefs[Keys.MINDFUL_PAUSE_PACKAGES] ?: emptySet()
+        val showNotificationBadges = prefs[Keys.SHOW_NOTIFICATION_BADGES] ?: true
+        val showMediaMiniPlayer = prefs[Keys.SHOW_MEDIA_MINI_PLAYER] ?: true
+        val externalIconPackPackage = prefs[Keys.EXTERNAL_ICON_PACK_PACKAGE].orEmpty()
         val use24HourFormat = prefs[Keys.USE_24H_FORMAT] ?: true
         val listDensity = parseEnum(prefs[Keys.LIST_DENSITY], ListDensity.NORMAL)
         val listAlignment = parseEnum(prefs[Keys.LIST_ALIGNMENT], ListAlignment.START)
@@ -142,6 +148,9 @@ class PreferencesDataSource(private val context: Context) {
             showMindfulUsageCard = showMindfulUsageCard,
             mindfulCardPlacement = mindfulCardPlacement,
             mindfulPausePackages = mindfulPausePackages,
+            showNotificationBadges = showNotificationBadges,
+            showMediaMiniPlayer = showMediaMiniPlayer,
+            externalIconPackPackage = externalIconPackPackage,
             use24HourFormat = use24HourFormat,
             listDensity = listDensity,
             listAlignment = listAlignment,
@@ -211,6 +220,7 @@ class PreferencesDataSource(private val context: Context) {
             prefs[Keys.WALLPAPER_STYLE] = preset.defaultWallpaper.name
             prefs[Keys.FONT_STYLE] = preset.defaultFont.name
             prefs[Keys.ICON_STYLE] = preset.defaultIconStyle.name
+            prefs.remove(Keys.EXTERNAL_ICON_PACK_PACKAGE)
         }
     }
 
@@ -236,6 +246,30 @@ class PreferencesDataSource(private val context: Context) {
     suspend fun setIconStyle(style: IconVisualStyle) {
         context.solisDataStore.edit { prefs ->
             prefs[Keys.ICON_STYLE] = style.name
+            prefs.remove(Keys.EXTERNAL_ICON_PACK_PACKAGE)
+        }
+    }
+
+    suspend fun setExternalIconPackPackage(packageName: String) {
+        context.solisDataStore.edit { prefs ->
+            val clean = packageName.trim()
+            if (clean.isEmpty()) {
+                prefs.remove(Keys.EXTERNAL_ICON_PACK_PACKAGE)
+            } else {
+                prefs[Keys.EXTERNAL_ICON_PACK_PACKAGE] = clean
+            }
+        }
+    }
+
+    suspend fun setShowNotificationBadges(show: Boolean) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.SHOW_NOTIFICATION_BADGES] = show
+        }
+    }
+
+    suspend fun setShowMediaMiniPlayer(show: Boolean) {
+        context.solisDataStore.edit { prefs ->
+            prefs[Keys.SHOW_MEDIA_MINI_PLAYER] = show
         }
     }
 
@@ -432,6 +466,13 @@ class PreferencesDataSource(private val context: Context) {
             prefs[Keys.SHOW_MINDFUL_USAGE_CARD] = restored.showMindfulUsageCard
             prefs[Keys.MINDFUL_CARD_PLACEMENT] = restored.mindfulCardPlacement.name
             prefs[Keys.MINDFUL_PAUSE_PACKAGES] = restored.mindfulPausePackages
+            prefs[Keys.SHOW_NOTIFICATION_BADGES] = restored.showNotificationBadges
+            prefs[Keys.SHOW_MEDIA_MINI_PLAYER] = restored.showMediaMiniPlayer
+            if (restored.externalIconPackPackage.isNotBlank()) {
+                prefs[Keys.EXTERNAL_ICON_PACK_PACKAGE] = restored.externalIconPackPackage
+            } else {
+                prefs.remove(Keys.EXTERNAL_ICON_PACK_PACKAGE)
+            }
             prefs[Keys.USE_24H_FORMAT] = restored.use24HourFormat
             prefs[Keys.LIST_DENSITY] = restored.listDensity.name
             prefs[Keys.LIST_ALIGNMENT] = restored.listAlignment.name
@@ -477,6 +518,7 @@ class PreferencesDataSource(private val context: Context) {
             prefs.remove(Keys.WALLPAPER_STYLE)
             prefs.remove(Keys.FONT_STYLE)
             prefs.remove(Keys.ICON_STYLE)
+            prefs.remove(Keys.EXTERNAL_ICON_PACK_PACKAGE)
             prefs.remove(Keys.LEGACY_SHOW_APP_ICONS)
             prefs.remove(Keys.ALPHABET_SIDE)
             prefs.remove(Keys.ALPHABET_ALWAYS_VISIBLE)

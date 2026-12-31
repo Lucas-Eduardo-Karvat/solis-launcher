@@ -1,9 +1,11 @@
 package com.lucas.solis.core.data
 
+import com.lucas.solis.core.model.ActiveMediaSessionInfo
 import com.lucas.solis.core.model.AlphabetFontSize
 import com.lucas.solis.core.model.AlphabetSide
 import com.lucas.solis.core.model.AlphabetWaveIntensity
 import com.lucas.solis.core.model.AppInfo
+import com.lucas.solis.core.model.AppNotificationBadge
 import com.lucas.solis.core.model.AppShortcutInfo
 import com.lucas.solis.core.model.CalendarEventInfo
 import com.lucas.solis.core.model.DailyUsageSnapshot
@@ -39,6 +41,20 @@ class AppRepository(
     private val usageStatsDataSource: UsageStatsDataSource,
 ) {
     val preferences: Flow<LauncherPreferences> = preferencesDataSource.preferences
+
+    val notificationBadges: Flow<Map<String, AppNotificationBadge>> = NotificationRepositoryBus.badges
+
+    val activeMedia: Flow<ActiveMediaSessionInfo?> = NotificationRepositoryBus.activeMedia
+
+    fun toggleMediaPlayPause(): Boolean = NotificationRepositoryBus.toggleMediaPlayPause()
+
+    fun skipMediaNext(): Boolean = NotificationRepositoryBus.skipMediaNext()
+
+    fun hasNotificationAccess(context: android.content.Context): Boolean =
+        NotificationRepositoryBus.hasNotificationAccess(context)
+
+    fun openNotificationAccessSettings(context: android.content.Context): Boolean =
+        NotificationRepositoryBus.openNotificationAccessSettings(context)
 
     fun nextAlarm(): Flow<NextAlarmInfo?> = nextAlarmDataSource.observeNextAlarm()
 
@@ -114,6 +130,15 @@ class AppRepository(
     suspend fun setFontStyle(font: LauncherFont) = preferencesDataSource.setFontStyle(font)
 
     suspend fun setIconStyle(style: IconVisualStyle) = preferencesDataSource.setIconStyle(style)
+
+    suspend fun setExternalIconPackPackage(packageName: String) =
+        preferencesDataSource.setExternalIconPackPackage(packageName)
+
+    suspend fun setShowNotificationBadges(show: Boolean) =
+        preferencesDataSource.setShowNotificationBadges(show)
+
+    suspend fun setShowMediaMiniPlayer(show: Boolean) =
+        preferencesDataSource.setShowMediaMiniPlayer(show)
 
     suspend fun setAlphabetSide(side: AlphabetSide) = preferencesDataSource.setAlphabetSide(side)
 

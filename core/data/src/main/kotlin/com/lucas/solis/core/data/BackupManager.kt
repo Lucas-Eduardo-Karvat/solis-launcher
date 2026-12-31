@@ -46,6 +46,9 @@ object BackupManager {
         p.put("showCalendarWidget", prefs.showCalendarWidget)
         p.put("showMindfulUsageCard", prefs.showMindfulUsageCard)
         p.put("mindfulCardPlacement", prefs.mindfulCardPlacement.name)
+        p.put("showNotificationBadges", prefs.showNotificationBadges)
+        p.put("showMediaMiniPlayer", prefs.showMediaMiniPlayer)
+        p.put("externalIconPackPackage", prefs.externalIconPackPackage)
         p.put("use24HourFormat", prefs.use24HourFormat)
         p.put("listDensity", prefs.listDensity.name)
         p.put("listAlignment", prefs.listAlignment.name)
@@ -133,6 +136,9 @@ object BackupManager {
             showMindfulUsageCard = p.optBoolean("showMindfulUsageCard", defaults.showMindfulUsageCard),
             mindfulCardPlacement = parseEnum(p.optString("mindfulCardPlacement"), defaults.mindfulCardPlacement),
             mindfulPausePackages = pausePkgs,
+            showNotificationBadges = p.optBoolean("showNotificationBadges", defaults.showNotificationBadges),
+            showMediaMiniPlayer = p.optBoolean("showMediaMiniPlayer", defaults.showMediaMiniPlayer),
+            externalIconPackPackage = p.optString("externalIconPackPackage", ""),
             use24HourFormat = p.optBoolean("use24HourFormat", defaults.use24HourFormat),
             listDensity = parseEnum(p.optString("listDensity"), defaults.listDensity),
             listAlignment = parseEnum(p.optString("listAlignment"), defaults.listAlignment),

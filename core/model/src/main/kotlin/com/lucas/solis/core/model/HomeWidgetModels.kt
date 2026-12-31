@@ -82,6 +82,32 @@ data class DailyUsageSnapshot(
 )
 
 /**
+ * Active notification badge and optional 1-line preview for a package.
+ */
+data class AppNotificationBadge(
+    val count: Int,
+    val previewText: String? = null,
+)
+
+/**
+ * Currently active media session metadata for the inline Home mini-player.
+ */
+data class ActiveMediaSessionInfo(
+    val title: String,
+    val artist: String,
+    val packageName: String,
+    val isPlaying: Boolean,
+)
+
+/**
+ * External third-party icon pack installed from Google Play / F-Droid.
+ */
+data class ExternalIconPack(
+    val packageName: String,
+    val label: String,
+)
+
+/**
  * Combined state for minimal home widgets (quietly omitted when data is unavailable).
  */
 data class HomeWidgetSnapshot(
@@ -89,7 +115,10 @@ data class HomeWidgetSnapshot(
     val weather: WeatherInfo? = null,
     val nextCalendarEvent: CalendarEventInfo? = null,
     val dailyUsage: DailyUsageSnapshot? = null,
+    val notificationBadges: Map<String, AppNotificationBadge> = emptyMap(),
+    val activeMedia: ActiveMediaSessionInfo? = null,
     val hasLocationPermission: Boolean = false,
     val hasCalendarPermission: Boolean = false,
     val hasUsagePermission: Boolean = false,
+    val hasNotificationPermission: Boolean = false,
 )

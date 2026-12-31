@@ -1,6 +1,7 @@
 package com.lucas.solis.core.data
 
 import android.app.AppOpsManager
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
@@ -63,12 +64,40 @@ class UsageStatsDataSource(private val context: Context) {
                 val now = System.currentTimeMillis()
                 if (now <= startOfToday) return@runCatching null
 
-                val aggregated = usm.queryAndAggregateUsageStats(startOfToday, now)
-                    .orEmpty()
-                    .mapValues { (_, stat) -> stat.totalTimeInForeground }
+                val totals = HashMap<String, Long>()
+                val resumedAt = HashMap<String, Long>()
+                val usageEvents = usm.queryEvents(startOfToday, now)
+                if (usageEvents != null) {
+                    val event = UsageEvents.Event()
+                    while (usageEvents.hasNextEvent()) {
+                        usageEvents.getNextEvent(event)
+                        val pkg = event.packageName ?: continue
+                        when (event.eventType) {
+                            UsageEvents.Event.ACTIVITY_RESUMED -> {
+                                resumedAt[pkg] = event.timeStamp
+                            }
+                            UsageEvents.Event.ACTIVITY_PAUSED,
+                            UsageEvents.Event.ACTIVITY_STOPPED,
+                            -> {
+                                val startTs = resumedAt.remove(pkg)
+                                if (startTs != null && event.timeStamp > startTs) {
+                                    totals[pkg] = (totals[pkg] ?: 0L) + (event.timeStamp - startTs)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val effectiveTotals = if (totals.isNotEmpty()) {
+                    totals
+                } else {
+                    usm.queryAndAggregateUsageStats(startOfToday, now)
+                        .orEmpty()
+                        .mapValues { (_, stat) -> stat.totalTimeInForeground }
+                }
 
                 computeDailyUsageSnapshot(
-                    rawTotalsMs = aggregated,
+                    rawTotalsMs = effectiveTotals,
                     appLabels = appLabels,
                     selfPackage = context.packageName,
                 )
