@@ -4,7 +4,7 @@ Um launcher Android minimalista, rápido e com visual autoral pensado para uso c
 
 ---
 
-## Funcionalidades (v0.10.0 — Identidade 100% Solis, Wallpapers Curados, Galeria & Ícones)
+## Funcionalidades (v0.11.0 — `LauncherApps`, Agenda no Cabeçalho & Uso Consciente Visual)
 
 * **Tela Inicial Limpa Somente com Favoritos + Retorno Suave ao Topo Real:**
   * Ao abrir o launcher ou apertar **Voltar / Home**, retorna suavemente para `(0, 0)` mantendo o **Relógio/Data**, widgets discretos e seus **apps Favoritos** na ordem real, com transições rápidas (`~180 ms`, sem corte seco).
@@ -15,8 +15,11 @@ Um launcher Android minimalista, rápido e com visual autoral pensado para uso c
   * **Símbolo do Sol (`☀`) no final da lista:** atalho direto na ponta inferior do alfabeto para a seção **`☀ SOLIS`**, onde ficam os apps do ecossistema Solis (*Solis Launcher* e futuros apps).
   * **Personalização completa do alfabeto:** lado (Esquerda/Direita), tamanho da letra (`Pequena / Média / Grande`), intensidade da onda (`Sem onda / Suave / Normal / Intensa`), sempre visível, bolha flutuante e vibração tátil.
   * **Onda gaussiana em `Canvas` único (120 FPS, zero recomposições)** + **ancoragem central da lista** para que os primeiros apps de qualquer letra caiam ao alcance do dedão.
-* **Widgets Minimalistas Integrados (Clima com Cidade Fixa 0% GPS & Próximo Alarme):**
+* **Widgets Minimalistas Integrados (Clima com Cidade Fixa 0% GPS, Agenda & Próximo Alarme):**
   * **Clima sem GPS e sem gasto de bateria:** escolha sua cidade fixa em *Solis Studio → Ajustes* usando a API pública oficial **Open-Meteo Geocoding** (sem precisar de permissão de localização, com modo automático mantido como opção).
+  * **Agenda de hoje:** mostra discretamente o próximo compromisso abaixo da data (`CalendarContract`, permissão opcional e fallback silencioso).
+  * **Uso Consciente visual:** card retangular horizontal exibindo o tempo total de uso hoje e os **Top 3 apps** com **barrinhas horizontais animadas** (`UsageStatsManager`, opt-in, posicionável abaixo dos Favoritos ou na seção `☀ SOLIS`) + **Pausa Consciente de 2 segundos** opcional por app.
+  * **Base oficial `LauncherApps`:** suporte completo a **Work Profile / Dual Apps** e **App Shortcuts** dinâmicos no menu de toque longo.
   * Relógio sincronizado via `ACTION_TIME_TICK` (zero *drift* após Doze, zero polling), formatação de data e alarme sensíveis ao idioma/24h e fallback silencioso quando indisponível.
 * **Busca Universal + Pesquisa Elástica Limpa "Esticar e Soltar":**
   * Puxe para baixo sobre o relógio e os apps favoritos para abrir a busca com animação elástica pura (*rubber-band*, sem botão flutuante).

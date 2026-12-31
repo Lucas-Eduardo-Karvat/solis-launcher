@@ -35,8 +35,10 @@ Este documento descreve a organização modular do **Solis Launcher**, as respon
 ### `:core:data` (Android Library)
 * **Responsabilidade:** Acesso a dados do sistema Android e persistência local.
 * **Principais arquivos:**
-  * `InstalledAppsDataSource`: consulta `PackageManager` em `Dispatchers.IO` carregando apenas metadados/labels na inicialização (`< 40ms` para 200+ apps, sem reter centenas de `Drawable`s pesados), ordena com `Collator` e expõe `launchApp`, `openAppInfo` e `requestUninstall`.
-  * `PackageChangeMonitor`: `BroadcastReceiver` reativo (`callbackFlow`) para `ACTION_PACKAGE_ADDED`, `REMOVED`, `CHANGED` e `REPLACED`.
+  * `InstalledAppsDataSource`: usa a API oficial **`LauncherApps` + `UserManager`** em `Dispatchers.IO` para listar todos os perfis (Pessoal e Work Profile / Dual Apps), abrir apps por `UserHandle`, consultar **App Shortcuts** no toque longo (`hasShortcutHostPermission`) e disparar atalhos nativos.
+  * `PackageChangeMonitor`: `LauncherApps.Callback` reativo (`callbackFlow`) escutando instalação, remoção, atualização e suspensão de apps em todos os perfis.
+  * `CalendarDataSource`: lê o próximo evento de hoje via `CalendarContract.Instances` (permissão opcional `READ_CALENDAR`, fallback silencioso).
+  * `UsageStatsDataSource`: calcula o tempo total de tela hoje e Top 3 apps via `UsageStatsManager` (opt-in `PACKAGE_USAGE_STATS`, fallback silencioso).
   * `PreferencesDataSource`: persistência reativa com **Jetpack Preferences DataStore**, incluindo `applyStylePreset()` atômico, migração automática de chaves legadas e `resetCustomizationToDefaults()`.
   * `NextAlarmDataSource`: observa o próximo alarme do sistema via `AlarmManager.nextAlarmClock` + `ACTION_NEXT_ALARM_CLOCK_CHANGED` (zero permissões extras, zero polling) e abre o app de relógio no toque.
   * `WeatherDataSource`: cliente leve Open-Meteo (sem chave de API) com suporte prioritário a **cidade fixa** via **Open-Meteo Geocoding API** (`searchCities`, 0% GPS / 0% permissão de localização) + fallback opcional por `ACCESS_COARSE_LOCATION` (`getLastKnownLocation`), cache de 45 minutos por coordenada e fallback silencioso `null`.
